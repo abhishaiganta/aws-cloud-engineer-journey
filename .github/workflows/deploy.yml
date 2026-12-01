@@ -1,0 +1,57 @@
+name: Deploy PropertyLite to ECS
+
+on:
+  push:
+    branches: [main]
+    # Only redeploy when the app (or this pipeline) changes, not on every README commit
+    paths:
+      - "propertylite/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch: {}   # lets you rerun it by hand from the Actions tab
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  ACCOUNT_ID: "722160255251"
+  ECR_REPO: property-api
+  CLUSTER: training-cluster
+  SERVICE: property-api-service
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Repeated at job level on purpose: permissions don't cascade (Debug Lab 10.2)
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assume AWS role via OIDC (no stored keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ env.ACCOUNT_ID }}:role/github-actions-deploy-role
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to ECR
+        run: |
+          aws ecr get-login-password --region $AWS_REGION | \
+            docker login --username AWS --password-stdin $ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com
+
+      - name: Build and push image
+        run: |
+          IMAGE=$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPO
+          cd propertylite
+          docker build -t $IMAGE:latest -t $IMAGE:${{ github.sha }} .
+          docker push $IMAGE:latest
+          docker push $IMAGE:${{ github.sha }}
+
+      - name: Roll ECS onto the new image
+        run: aws ecs update-service --cluster $CLUSTER --service $SERVICE --force-new-deployment
+
+      - name: Wait until the new task is running
+        run: aws ecs wait services-stable --cluster $CLUSTER --services $SERVICE
