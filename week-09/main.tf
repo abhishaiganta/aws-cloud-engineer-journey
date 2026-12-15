@@ -80,6 +80,13 @@ resource "aws_cloudwatch_log_group" "property_api" {
 # ---------------------------------------------------------------------------
 resource "aws_ecs_cluster" "training" {
   name = "training-cluster"
+
+  # Week 11 (Debug Lab 11.3): Container Insights is off by default, which leaves
+  # the dashboard saying "No data available". Turned on here, in code.
+  setting {
+    name  = "containerInsights"
+    value = "enabled"
+  }
 }
 
 resource "aws_iam_role" "ecs_execution" {

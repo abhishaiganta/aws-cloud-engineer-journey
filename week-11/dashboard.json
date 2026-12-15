@@ -1,0 +1,60 @@
+{
+  "widgets": [
+    {
+      "type": "metric", "x": 0, "y": 0, "width": 12, "height": 6,
+      "properties": {
+        "metrics": [["AWS/ECS", "CPUUtilization", "ServiceName", "property-api-service", "ClusterName", "training-cluster"]],
+        "period": 60,
+        "stat": "Average",
+        "region": "us-east-1",
+        "title": "ECS CPU Utilization",
+        "annotations": { "horizontal": [{ "label": "alarm threshold 70%", "value": 70 }] },
+        "yAxis": { "left": { "min": 0, "max": 100 } }
+      }
+    },
+    {
+      "type": "metric", "x": 12, "y": 0, "width": 12, "height": 6,
+      "properties": {
+        "metrics": [["AWS/ECS", "MemoryUtilization", "ServiceName", "property-api-service", "ClusterName", "training-cluster"]],
+        "period": 60,
+        "stat": "Average",
+        "region": "us-east-1",
+        "title": "ECS Memory Utilization",
+        "yAxis": { "left": { "min": 0, "max": 100 } }
+      }
+    },
+    {
+      "type": "metric", "x": 0, "y": 6, "width": 12, "height": 6,
+      "properties": {
+        "metrics": [
+          ["ECS/ContainerInsights", "RunningTaskCount", "ServiceName", "property-api-service", "ClusterName", "training-cluster"],
+          ["ECS/ContainerInsights", "DesiredTaskCount", "ServiceName", "property-api-service", "ClusterName", "training-cluster"]
+        ],
+        "period": 60,
+        "stat": "Average",
+        "region": "us-east-1",
+        "title": "Tasks running vs desired (Container Insights)"
+      }
+    },
+    {
+      "type": "metric", "x": 12, "y": 6, "width": 12, "height": 6,
+      "properties": {
+        "metrics": [
+          ["ECS/ContainerInsights", "NetworkRxBytes", "ServiceName", "property-api-service", "ClusterName", "training-cluster"],
+          ["ECS/ContainerInsights", "NetworkTxBytes", "ServiceName", "property-api-service", "ClusterName", "training-cluster"]
+        ],
+        "period": 60,
+        "stat": "Sum",
+        "region": "us-east-1",
+        "title": "Network bytes per minute (Container Insights)"
+      }
+    },
+    {
+      "type": "alarm", "x": 0, "y": 12, "width": 24, "height": 3,
+      "properties": {
+        "title": "Alarms",
+        "alarms": ["arn:aws:cloudwatch:us-east-1:722160255251:alarm:high-cpu-property-api"]
+      }
+    }
+  ]
+}
