@@ -1,0 +1,32 @@
+[2026-12-15T06:11:20Z] === DR drill: live=property-api-green desired=2 alb=propertylite-alb-1522562357.us-east-1.elb.amazonaws.com ===
+[2026-12-15T06:11:40Z] --- Phase A: stop all live tasks in us-east-1a ---
+arn:aws:ecs:us-east-1:<acct>:task/training-cluster/7d84f2b3b9f64446a4d6160a05d9dc25	us-east-1a	RUNNING
+arn:aws:ecs:us-east-1:<acct>:task/training-cluster/884c32479cf24018990989f904aa1456	us-east-1b	RUNNING
+[2026-12-15T06:11:48Z] stopped 7d84f2b3b9f64446a4d6160a05d9dc25
+[2026-12-15T06:13:00Z] Phase A RTO (back to 2 healthy): 77s
+arn:aws:ecs:us-east-1:<acct>:task/training-cluster/884c32479cf24018990989f904aa1456	us-east-1b	RUNNING
+arn:aws:ecs:us-east-1:<acct>:task/training-cluster/ed8a1ff375f041f48247c4129c3c7f5d	us-east-1a	RUNNING
+[2026-12-15T06:13:33Z] --- Phase B: network-isolate the AZ-a private app subnet ---
+[2026-12-15T06:13:42Z] FAILURE INJECTED: subnet-0c4feaf9ee14b41c8 (us-east-1a) now on deny-all acl-05e437ae76b094f06
+[2026-12-15T06:14:04Z] ALB marked AZ-a targets unhealthy after 23s (healthy now 1)
+[2026-12-15T06:14:06Z] EVACUATE: property-api-green limited to subnet-0e89928de19d57133 (us-east-1b), 23s after failure
+[2026-12-15T06:18:02Z] Phase B RTO (failure -> 2 healthy tasks, all in AZ b): 261s
+arn:aws:ecs:us-east-1:<acct>:task/training-cluster/6bfa18feb5ea4321b3e34b9fec91a740	us-east-1b	RUNNING
+arn:aws:ecs:us-east-1:<acct>:task/training-cluster/c632e5c74cce4f9f95f4b4f43aae0703	us-east-1b	RUNNING
+[2026-12-15T06:18:05Z] --- recovery: AZ a is back ---
+[2026-12-15T06:18:06Z] subnet A back on acl-0fa307e64776d1d6d
+[2026-12-15T06:18:07Z] deleted acl-05e437ae76b094f06
+[2026-12-15T06:18:11Z] service spread back over both AZs
+arn:aws:ecs:us-east-1:<acct>:task/training-cluster/6bfa18feb5ea4321b3e34b9fec91a740	us-east-1b	RUNNING
+arn:aws:ecs:us-east-1:<acct>:task/training-cluster/c632e5c74cce4f9f95f4b4f43aae0703	us-east-1b	RUNNING
+[2026-12-15T06:18:33Z] --- probe (5 req/s against /properties/R100001 the whole time) ---
+
+==== probe summary ====
+url        http://propertylite-alb-1522562357.us-east-1.elb.amazonaws.com/properties/R100001
+window     2026-12-15T06:11:20+00:00 -> 2026-12-15T06:18:29+00:00
+requests   2144
+non-200    58 (2.71%)
+  errors   2026-12-15T06:13:07+00:00 -> 2026-12-15T06:13:07+00:00  (1 req, 0.0s, codes 502)
+  errors   2026-12-15T06:13:42+00:00 -> 2026-12-15T06:14:04+00:00  (57 req, 21.8s, codes 0)
+latency    p50 180 ms, p95 260 ms, max 1358 ms
+[2026-12-15T06:18:33Z] === DR drill complete. Log: /home/abhis/aws-cloud-engineer-journey/capstone/scripts/../docs/evidence/dr-drill-20261215T061113Z.log ===

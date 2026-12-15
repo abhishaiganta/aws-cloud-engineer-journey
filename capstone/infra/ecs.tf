@@ -168,6 +168,10 @@ resource "aws_ecs_service" "color" {
   enable_execute_command = true
   propagate_tags         = "SERVICE"
 
+  # Found in the DR drill: after AZ a came back, both tasks stayed in AZ b.
+  # With rebalancing on, ECS moves tasks back to an even AZ spread by itself.
+  availability_zone_rebalancing = "ENABLED"
+
   health_check_grace_period_seconds  = 30
   deployment_minimum_healthy_percent = 100
   deployment_maximum_percent         = 200

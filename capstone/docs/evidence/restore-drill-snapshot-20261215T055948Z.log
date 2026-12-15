@@ -1,0 +1,41 @@
+[2026-12-15T05:59:54Z] === restore drill (snapshot), row R100001, prod propertylite-db ===
+[2026-12-15T05:59:55Z] T0 API before: HTTP 200
++------------+
+| total_rows |
++------------+
+|      55212 |
++------------+
+
+[2026-12-15T06:00:06Z] T1 snapshot propertylite-drill-20261215T055948Z started
+[2026-12-15T06:03:08Z] T2 snapshot available after 183s
++---------+
+| deleted |
++---------+
+|       1 |
++---------+
+
+[2026-12-15T06:03:21Z] T3 INCIDENT: deleted R100001 at 2026-12-15T06:03:10Z
+[2026-12-15T06:03:23Z] T4 API after delete: HTTP 404 (expect 404)
+[2026-12-15T06:03:29Z] T5 restore of propertylite-db-restored started
+[2026-12-15T06:08:33Z] T6 restored instance available after 307s
+[2026-12-15T06:08:33Z] T7 row on the restored copy:
++-------------+---------------+---------------+----------+
+| L_ListingID | L_City        | L_SystemPrice | L_Status |
++-------------+---------------+---------------+----------+
+| R100001 | <city> | <price> | <status> |
++-------------+---------------+---------------+----------+
+
+1934
++-------------+---------------+---------------+
+| L_ListingID | L_City        | L_SystemPrice |
++-------------+---------------+---------------+
+| R100001 | <city> | <price> |
++-------------+---------------+---------------+
+
+[2026-12-15T06:08:55Z] T8 row copied back into prod
+[2026-12-15T06:08:57Z] T9 API after recovery: HTTP 200 (expect 200)
+[2026-12-15T06:08:57Z] RECOVERY TIME (incident -> API 200): 347s
+[2026-12-15T06:08:59Z] deleting propertylite-db-restored (no final snapshot, no retained backups)
+[2026-12-15T06:09:00Z] deleted drill snapshot propertylite-drill-20261215T055948Z
+[2026-12-15T06:10:32Z] restored instance gone
+[2026-12-15T06:10:32Z] === drill complete. Log: /home/abhis/aws-cloud-engineer-journey/capstone/scripts/../docs/evidence/restore-drill-snapshot-20261215T055948Z.log ===

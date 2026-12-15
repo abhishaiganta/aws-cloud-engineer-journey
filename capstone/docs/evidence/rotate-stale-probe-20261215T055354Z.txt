@@ -1,0 +1,8 @@
+
+==== probe summary ====
+url        http://propertylite-alb-1522562357.us-east-1.elb.amazonaws.com/properties/R100001
+window     2026-12-15T05:54:02+00:00 -> 2026-12-15T05:59:20+00:00
+requests   1593
+non-200    12 (0.75%)
+  errors   2026-12-15T05:55:35+00:00 -> 2026-12-15T05:55:37+00:00  (12 req, 2.2s, codes 0,502)
+latency    p50 211 ms, p95 408 ms, max 3130 ms

@@ -23,7 +23,11 @@ API="http://$ALB_DNS/properties/$ROW"
 code() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$API"; }
 
 log "=== restore drill ($MODE), row $ROW, prod $DB_ID ==="
+# Listing values are licensed data, so the log never shows them: a checksum of
+# the row's API columns proves the restored row is identical to the original.
+ROWSUM="SELECT L_ListingID, MD5(CONCAT_WS('|', L_City, L_Keyword2, LM_Dec_3, LM_Int2_3, L_SystemPrice, L_Status)) AS row_checksum FROM rets_property WHERE L_ListingID='$ROW'"
 log "T0 API before: HTTP $(code)"
+"$HERE/db.sh" "$ROWSUM" | tee -a "$LOGFILE"
 "$HERE/db.sh" "SELECT COUNT(*) AS total_rows FROM rets_property" | tee -a "$LOGFILE"
 
 if [ "$MODE" = snapshot ]; then
@@ -72,7 +76,7 @@ aws rds wait db-instance-available --db-instance-identifier $RESTORED
 log "T6 restored instance available after $(( $(epoch) - R0 ))s"
 
 log "T7 row on the restored copy:"
-DB_TARGET=$RESTORED "$HERE/db.sh" "SELECT L_ListingID, L_City, L_SystemPrice, L_Status FROM rets_property WHERE L_ListingID='$ROW'" | tee -a "$LOGFILE"
+DB_TARGET=$RESTORED "$HERE/db.sh" "$ROWSUM" | tee -a "$LOGFILE"
 
 # Recovery: copy just that row back into prod (surgical; the alternative,
 # repointing DB_HOST at the restored instance, would lose every write made
@@ -84,7 +88,7 @@ mysqldump --ssl -h '$RESTORED_HOST' -u "\$DBUSER" --no-create-info --skip-trigge
 wc -c < /tmp/row.sql
 M < /tmp/row.sql
 rm -f /tmp/row.sql
-M -t -e "SELECT L_ListingID, L_City, L_SystemPrice FROM rets_property WHERE L_ListingID='$ROW'"
+M -t -e "$ROWSUM"
 REMOTE
 "$HERE/db.sh" --script /tmp/pl-copy.$$ | tee -a "$LOGFILE"
 rm -f /tmp/pl-copy.$$

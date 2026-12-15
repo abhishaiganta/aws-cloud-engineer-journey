@@ -74,7 +74,7 @@ variable "db_skip_final_snapshot" {
 }
 
 variable "db_backup_retention_days" {
-  description = "Automated backups + point-in-time restore. The AWS free plan caps this at 1 day."
+  description = "Automated backups + point-in-time restore. 1 day is enough for an environment destroyed every session; use 7-14 in a real account."
   type        = number
   default     = 1
 }
