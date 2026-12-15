@@ -5,3 +5,15 @@ __pycache__/
 *.pem
 *.sql
 .env
+*.tfvars
+!*.tfvars.example
+*.tfplan
+tfplan
+*:Zone.Identifier
+.pytest_cache/
+*.csv.gz
+# raw probe CSVs can be large; summaries go in the .log/.txt files
+capstone/docs/evidence/*.csv
+# handbook PDF and my local agent notes stay local
+*.pdf
+CLAUDE.md
