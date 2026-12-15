@@ -22,5 +22,3 @@ png healthy-hosts "{\"title\":\"Healthy targets per color\",\"start\":\"-PT${H}H
               [\"AWS/ApplicationELB\",\"HealthyHostCount\",\"TargetGroup\",\"$(aws elbv2 describe-target-groups --names pl-green --query 'TargetGroups[0].TargetGroupArn' --output text | sed 's#.*:##')\",\"LoadBalancer\",\"$ALB_DIM\",{\"label\":\"green\"}]]}"
 png rds "{\"title\":\"RDS CPU % and connections\",\"start\":\"-PT${H}H\",\"period\":60,\"width\":900,\"height\":350,
  \"metrics\":[[\"AWS/RDS\",\"CPUUtilization\",\"DBInstanceIdentifier\",\"$DB_ID\"],[\".\",\"DatabaseConnections\",\".\",\".\",{\"yAxis\":\"right\"}]]}"
-png alarm-high-cpu "{\"title\":\"high-cpu-property-api\",\"start\":\"-PT${H}H\",\"width\":900,\"height\":350,
- \"annotations\":{\"alarms\":[\"arn:aws:cloudwatch:$AWS_REGION:$(aws sts get-caller-identity --query Account --output text):alarm:high-cpu-property-api\"]}}"

@@ -1,0 +1,4 @@
+OK	2026-12-14T20:21:41.479000-08:00	Threshold Crossed: 1 datapoint [0.10405830293893814 (15/12/26 04:18:00)] was not greater than the threshold (70.0).
+2026-12-14T20:21:41.479000-08:00	Alarm updated from ALARM to OK
+2026-12-14T20:13:41.477000-08:00	Alarm updated from OK to ALARM
+2026-12-14T20:04:41.477000-08:00	Alarm updated from INSUFFICIENT_DATA to OK
