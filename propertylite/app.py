@@ -14,7 +14,7 @@ import threading
 
 from flask import Flask, jsonify, request
 
-VERSION = "2.1"
+VERSION = "2.2"
 COMMIT = os.environ.get("GIT_SHA", "local")[:7]
 
 # The seven columns the API has always exposed (see the field glossary in the README).
@@ -34,7 +34,7 @@ DB_HOST = os.environ.get("DB_HOST")
 DB_PORT = int(os.environ.get("DB_PORT", "3306"))
 DB_NAME = os.environ.get("DB_NAME", "training_data")
 DB_USER = os.environ.get("DB_USER", "admin")
-DB_TABLE = os.environ.get("DB_TABLE", "rets_property")
+DB_TABLE = os.environ.get("DB_TABLE", "rets_properties")  # BUG on purpose: wrong table name
 # RDS CA bundle baked into the image so the connection is TLS with cert checks.
 DB_SSL_CA = os.environ.get("DB_SSL_CA", "/app/rds-global-bundle.pem")
 
