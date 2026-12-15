@@ -16,7 +16,7 @@ import time
 
 from flask import Flask, jsonify, request
 
-VERSION = "2.4"
+VERSION = "2.5"
 COMMIT = os.environ.get("GIT_SHA", "local")[:7]
 
 # The seven columns the API has always exposed (see the field glossary in the README).
@@ -50,7 +50,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 
 _local = threading.local()
 # Injected by ECS from Secrets Manager at task start. Never logged.
-_password = {"value": os.environ.get("DB_PASSWORD", ""), "refreshed_at": 0.0}
+_password = {"value": os.environ.get("DB_PASSWORD", "")}
 _pw_lock = threading.Lock()
 
 
@@ -63,7 +63,7 @@ def _stringify(row):
     return {c: "" if row.get(c) is None else str(row[c]) for c in COLUMNS}
 
 
-def _connect():
+def _connect(password=None):
     import pymysql  # imported lazily so CSV mode needs no DB driver
 
     ssl = None
@@ -73,7 +73,7 @@ def _connect():
         host=DB_HOST,
         port=DB_PORT,
         user=DB_USER,
-        password=_password["value"],
+        password=_password["value"] if password is None else password,
         database=DB_NAME,
         connect_timeout=3,
         read_timeout=5,
@@ -85,33 +85,42 @@ def _connect():
     )
 
 
-def _refresh_password():
-    """Re-read the DB password from Secrets Manager.
+_sm = {"client": None, "candidates": [], "fetched_at": 0.0}
 
-    ECS only injects DB_PASSWORD when a task starts. RDS rotates its managed
-    secret every 7 days, so without this a long-running task keeps the old
-    password and fails the next time it has to open a new connection
-    (measured: ~3 min of 503s until the tasks were replaced). At most one
-    refresh per 30 s per process. Returns True if a retry makes sense.
+
+def _candidate_passwords():
+    """Passwords worth trying after an "access denied": AWSCURRENT, then AWSPENDING.
+
+    ECS only injects DB_PASSWORD when a task starts, and RDS rotates its managed
+    secret every 7 days. Measured in the rotation drill: RDS changes the DB
+    password (and drops open connections) ~9 s BEFORE Secrets Manager moves
+    AWSCURRENT to the new version, so for that window the right password is
+    only in AWSPENDING. Fetched at most every 2 s per process.
     """
     if not DB_SECRET_ARN:
-        return False
+        return []
     with _pw_lock:
-        if time.time() - _password["refreshed_at"] < 30:
-            return True  # another thread just refreshed it
+        if time.time() - _sm["fetched_at"] < 2:
+            return list(_sm["candidates"])
         try:
-            import boto3  # lazy: CSV mode and tests don't need it
+            if _sm["client"] is None:
+                import boto3  # lazy: CSV mode and tests don't need it
 
-            region = DB_SECRET_ARN.split(":")[3]
-            sm = boto3.client("secretsmanager", region_name=region)
-            secret = json.loads(sm.get_secret_value(SecretId=DB_SECRET_ARN)["SecretString"])
-            _password["value"] = secret["password"]
-            _password["refreshed_at"] = time.time()
-            log.warning("DB password re-read from Secrets Manager after access denied")
-            return True
+                _sm["client"] = boto3.client("secretsmanager", region_name=DB_SECRET_ARN.split(":")[3])
+            out = []
+            for stage in ("AWSCURRENT", "AWSPENDING"):
+                try:
+                    v = _sm["client"].get_secret_value(SecretId=DB_SECRET_ARN, VersionStage=stage)
+                    pw = json.loads(v["SecretString"])["password"]
+                    if pw not in out:
+                        out.append(pw)
+                except Exception:  # noqa: BLE001 - there is no AWSPENDING outside a rotation
+                    pass
+            _sm["candidates"], _sm["fetched_at"] = out, time.time()
+            return list(out)
         except Exception as exc:  # noqa: BLE001
-            log.error("could not refresh DB password: %s", type(exc).__name__)
-            return False
+            log.error("could not read DB secret: %s", type(exc).__name__)
+            return []
 
 
 def _access_denied(exc):
@@ -119,7 +128,7 @@ def _access_denied(exc):
 
 
 def _conn():
-    """One cached connection per worker, re-opened if it went stale."""
+    """One cached connection per worker thread, re-opened if it went stale."""
     conn = getattr(_local, "conn", None)
     try:
         if conn is None:
@@ -129,12 +138,17 @@ def _conn():
         return conn
     except Exception as exc:  # noqa: BLE001 - any driver error means "DB down"
         _local.conn = None
-        if _access_denied(exc) and _refresh_password():
-            try:
-                conn = _local.conn = _connect()
-                return conn
-            except Exception as exc2:  # noqa: BLE001
-                exc = exc2
+        if _access_denied(exc):
+            for pw in _candidate_passwords():
+                if pw == _password["value"]:
+                    continue
+                try:
+                    conn = _local.conn = _connect(pw)
+                    _password["value"] = pw
+                    log.warning("DB password re-read from Secrets Manager after access denied")
+                    return conn
+                except Exception as exc2:  # noqa: BLE001
+                    exc = exc2
         log.error("database connection failed: %s", type(exc).__name__)
         raise DataUnavailable() from exc
 

@@ -112,7 +112,7 @@ def db(monkeypatch):
     }
     fake = FakeConn([row])
     monkeypatch.setattr(appmod, "DB_HOST", "db.example.internal")
-    monkeypatch.setattr(appmod, "_connect", lambda: fake)
+    monkeypatch.setattr(appmod, "_connect", lambda password=None: fake)
     monkeypatch.setattr(appmod._local, "conn", None, raising=False)
     return fake
 
@@ -148,7 +148,7 @@ def test_db_down_returns_503(client, monkeypatch):
     monkeypatch.setattr(appmod, "DB_HOST", "db.example.internal")
     monkeypatch.setattr(appmod._local, "conn", None, raising=False)
 
-    def boom():
+    def boom(password=None):
         raise OSError("no route")
 
     monkeypatch.setattr(appmod, "_connect", boom)
@@ -157,38 +157,54 @@ def test_db_down_returns_503(client, monkeypatch):
     assert client.get("/health").status_code == 200  # health stays DB-free
 
 
-def test_access_denied_rereads_secret_and_reconnects(client, monkeypatch):
-    """After a rotation the injected password is stale: MySQL says 1045.
-    The app must re-read the secret once and reconnect, not return 503."""
+def _denied():
+    return OSError(appmod.ACCESS_DENIED, "Access denied for user 'admin'")
+
+
+def test_access_denied_tries_current_then_pending(client, monkeypatch):
+    """Mid-rotation the DB already has the new password but AWSCURRENT still
+    holds the old one: the app must fall through to AWSPENDING."""
     monkeypatch.setattr(appmod, "DB_HOST", "db.example.internal")
-    monkeypatch.setattr(appmod, "DB_SECRET_ARN", "arn:aws:secretsmanager:us-east-1:111122223333:secret:x")
     monkeypatch.setattr(appmod._local, "conn", None, raising=False)
     monkeypatch.setitem(appmod._password, "value", "old")
     good = FakeConn([{"L_ListingID": "R100001"}])
+    tried = []
 
-    def connect():
-        if appmod._password["value"] == "old":
-            raise OSError(appmod.ACCESS_DENIED, "Access denied for user 'admin'")
+    def connect(password=None):
+        pw = appmod._password["value"] if password is None else password
+        tried.append(pw)
+        if pw != "pending-new":
+            raise _denied()
         return good
 
-    def refresh():
-        appmod._password["value"] = "new"
-        return True
-
     monkeypatch.setattr(appmod, "_connect", connect)
-    monkeypatch.setattr(appmod, "_refresh_password", refresh)
+    monkeypatch.setattr(appmod, "_candidate_passwords", lambda: ["old", "pending-new"])
     r = client.get("/properties/R100001")
     assert r.status_code == 200
-    assert appmod._password["value"] == "new"
+    assert tried == ["old", "pending-new"]  # the stale one is not retried
+    assert appmod._password["value"] == "pending-new"
 
 
-def test_other_db_errors_do_not_refresh(client, monkeypatch):
+def test_access_denied_with_no_working_password_is_503(client, monkeypatch):
+    monkeypatch.setattr(appmod, "DB_HOST", "db.example.internal")
+    monkeypatch.setattr(appmod._local, "conn", None, raising=False)
+    monkeypatch.setitem(appmod._password, "value", "old")
+
+    def connect(password=None):
+        raise _denied()
+
+    monkeypatch.setattr(appmod, "_connect", connect)
+    monkeypatch.setattr(appmod, "_candidate_passwords", lambda: ["also-wrong"])
+    assert client.get("/properties").status_code == 503
+
+
+def test_other_db_errors_do_not_read_the_secret(client, monkeypatch):
     monkeypatch.setattr(appmod, "DB_HOST", "db.example.internal")
     monkeypatch.setattr(appmod._local, "conn", None, raising=False)
     called = []
-    monkeypatch.setattr(appmod, "_refresh_password", lambda: called.append(1) or True)
+    monkeypatch.setattr(appmod, "_candidate_passwords", lambda: called.append(1) or [])
 
-    def connect():
+    def connect(password=None):
         raise OSError(2003, "Can't connect")
 
     monkeypatch.setattr(appmod, "_connect", connect)
