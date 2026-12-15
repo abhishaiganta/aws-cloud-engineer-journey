@@ -2,6 +2,12 @@ locals {
   restoring = var.db_snapshot_identifier != null
 }
 
+# Same idea for the exported RDS error log: create it first so destroy removes it.
+resource "aws_cloudwatch_log_group" "rds_error" {
+  name              = "/aws/rds/instance/${var.name}-db/error"
+  retention_in_days = var.log_retention_days
+}
+
 resource "aws_db_instance" "main" {
   identifier     = "${var.name}-db"
   engine         = "mysql"
@@ -44,4 +50,6 @@ resource "aws_db_instance" "main" {
   lifecycle {
     ignore_changes = [final_snapshot_identifier, snapshot_identifier]
   }
+
+  depends_on = [aws_cloudwatch_log_group.rds_error]
 }

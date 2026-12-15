@@ -1,0 +1,41 @@
+AWS leak audit, region us-east-1, 2026-12-15T07:12:45Z
+------------------------------------------------------------
+EC2 instances (not terminated)     none
+EBS volumes                        none
+EBS snapshots (self)               none
+AMIs (self)                        none
+NAT gateways                       none
+Elastic IPs                        none
+Non-default VPCs                   none
+VPC endpoints                      none
+Load balancers                     none
+Target groups                      none
+Auto Scaling groups                none
+ECS clusters                       none
+ECS task defs (ACTIVE)             none
+ECR repositories                   FOUND
+    property-api
+RDS instances                      none
+RDS manual snapshots               FOUND
+    propertylite-seed	20	2026-12-15T04:37:53.001000+00:00
+RDS retained auto backups          none
+RDS subnet groups                  FOUND
+    rds-ec2-db-subnet-group-1
+DynamoDB tables                    none
+Lambda functions                   none
+API Gateway HTTP APIs              none
+API Gateway REST APIs              none
+SQS queues                         none
+SNS topics                         none
+CloudWatch alarms                  none
+CloudWatch dashboards              none
+Secrets Manager secrets            none
+Log groups                         none
+S3 buckets (global)                FOUND
+    my-training-bucket-abhishaisd	propertylite-tfstate-<acct>
+IAM roles (non-service)            FOUND
+    github-actions-deploy-role
+------------------------------------------------------------
+Expected after teardown: S3 my-training-bucket-abhishaisd + state bucket, ECR property-api,
+IAM role github-actions-deploy-role, RDS snapshot propertylite-seed (+ budgets).
+Inactive task definitions are free. Anything else is a leak.

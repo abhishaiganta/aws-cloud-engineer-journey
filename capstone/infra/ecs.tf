@@ -9,8 +9,16 @@ locals {
   log_group = "/ecs/property-api"
 }
 
+# Container Insights writes to this group. If AWS creates it implicitly,
+# `terraform destroy` leaves it behind (found by audit.sh), so Terraform owns it.
+resource "aws_cloudwatch_log_group" "container_insights" {
+  name              = "/aws/ecs/containerinsights/training-cluster/performance"
+  retention_in_days = 1
+}
+
 resource "aws_ecs_cluster" "main" {
-  name = "training-cluster"
+  name       = "training-cluster"
+  depends_on = [aws_cloudwatch_log_group.container_insights]
 
   # Off by default. Without it the Week 11 dashboard shows "No data" (Debug Lab 11.3).
   setting {

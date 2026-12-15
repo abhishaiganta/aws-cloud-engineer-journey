@@ -51,5 +51,6 @@ section "Log groups"                a logs describe-log-groups --query 'logGroup
 section "S3 buckets (global)"       a s3api list-buckets --query 'Buckets[].Name' --output text
 section "IAM roles (non-service)"   a iam list-roles --query 'Roles[?!starts_with(Path,`/aws-service-role/`)].RoleName' --output text
 echo "------------------------------------------------------------"
-echo "Expected after teardown: S3 my-training-bucket-abhishaisd + state bucket,"
-echo "ECR property-api, IAM role github-actions-deploy-role (+ budgets). Anything else is a leak."
+echo "Expected after teardown: S3 my-training-bucket-abhishaisd + state bucket, ECR property-api,"
+echo "IAM role github-actions-deploy-role, RDS snapshot propertylite-seed (+ budgets)."
+echo "Inactive task definitions are free. Anything else is a leak."
