@@ -21,5 +21,6 @@ RUN chmod 644 /app/rds-global-bundle.pem && useradd --system --uid 10001 --no-cr
 USER 10001
 
 EXPOSE 8080
-# gunicorn instead of the Flask dev server: 2 worker processes, logs to stdout (-> CloudWatch).
-CMD ["gunicorn", "-b", "0.0.0.0:8080", "-w", "2", "--timeout", "30", "--access-logfile", "-", "--worker-tmp-dir", "/dev/shm", "app:app"]
+# gunicorn instead of the Flask dev server: 2 processes x 4 threads (gthread), logs to stdout.
+# Sync workers block for a full network round trip per connection (found in the Week 11 load test).
+CMD ["gunicorn", "-b", "0.0.0.0:8080", "-w", "2", "--worker-class", "gthread", "--threads", "4", "--timeout", "30", "--access-logfile", "-", "--worker-tmp-dir", "/dev/shm", "app:app"]
