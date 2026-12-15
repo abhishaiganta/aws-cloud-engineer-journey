@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (gitignored) and fill in.
+alert_email = "you@example.com"
+
+# After the first data load + seed snapshot, rebuilds can skip the import:
+# db_snapshot_identifier = "propertylite-seed"
+
+# Flip on only while loading data or running DB drills:
+# enable_bastion = true
