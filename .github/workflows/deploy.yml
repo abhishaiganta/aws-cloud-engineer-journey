@@ -1,57 +1,187 @@
-name: Deploy PropertyLite to ECS
+name: Deploy PropertyLite (blue/green)
 
+# A push to main is the only way code reaches production.
 on:
   push:
     branches: [main]
-    # Only redeploy when the app (or this pipeline) changes, not on every README commit
     paths:
       - "propertylite/**"
+      - "capstone/scripts/smoke-test.sh"
       - ".github/workflows/deploy.yml"
-  workflow_dispatch: {}   # lets you rerun it by hand from the Actions tab
+  workflow_dispatch: {}
 
 permissions:
-  id-token: write
   contents: read
+
+# Never let two deploys flip listeners at the same time.
+concurrency:
+  group: prod-deploy
+  cancel-in-progress: false
 
 env:
   AWS_REGION: us-east-1
   ACCOUNT_ID: "722160255251"
   ECR_REPO: property-api
   CLUSTER: training-cluster
-  SERVICE: property-api-service
+  ALB_NAME: propertylite-alb
+  CONTAINER: property-api
 
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: propertylite
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: propertylite/requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  deploy:
+    needs: test # build only runs if tests pass
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     # Repeated at job level on purpose: permissions don't cascade (Debug Lab 10.2)
     permissions:
       id-token: write
       contents: read
-
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Assume AWS role via OIDC (no stored keys)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::${{ env.ACCOUNT_ID }}:role/github-actions-deploy-role
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Log in to ECR
+      - name: Build and push :<sha>
         run: |
-          aws ecr get-login-password --region $AWS_REGION | \
-            docker login --username AWS --password-stdin $ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com
+          REGISTRY=$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com
+          IMAGE=$REGISTRY/$ECR_REPO
+          aws ecr get-login-password | docker login --username AWS --password-stdin $REGISTRY
+          docker build --build-arg GIT_SHA=$GITHUB_SHA -t $IMAGE:$GITHUB_SHA propertylite
+          docker push $IMAGE:$GITHUB_SHA
+          echo "IMAGE=$IMAGE" >> $GITHUB_ENV
+          echo "SHORT_SHA=${GITHUB_SHA:0:7}" >> $GITHUB_ENV
 
-      - name: Build and push image
+      - name: Find live and idle colors
+        id: discover
         run: |
-          IMAGE=$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPO
-          cd propertylite
-          docker build -t $IMAGE:latest -t $IMAGE:${{ github.sha }} .
+          ALB_ARN=$(aws elbv2 describe-load-balancers --names $ALB_NAME --query 'LoadBalancers[0].LoadBalancerArn' --output text 2>/dev/null || true)
+          if [ -z "$ALB_ARN" ] || [ "$ALB_ARN" = None ]; then
+            echo "::warning::Capstone infra is not up. Image $SHORT_SHA is pushed but not deployed."
+            echo "stack=down" >> $GITHUB_OUTPUT
+            echo "### Image pushed, stack is down (nothing deployed)" >> $GITHUB_STEP_SUMMARY
+            exit 0
+          fi
+          ALB_DNS=$(aws elbv2 describe-load-balancers --load-balancer-arns $ALB_ARN --query 'LoadBalancers[0].DNSName' --output text)
+          PROD_LISTENER=$(aws elbv2 describe-listeners --load-balancer-arn $ALB_ARN --query 'Listeners[?Port==`80`].ListenerArn' --output text)
+          TEST_LISTENER=$(aws elbv2 describe-listeners --load-balancer-arn $ALB_ARN --query 'Listeners[?Port==`8080`].ListenerArn' --output text)
+          LIVE_TG=$(aws elbv2 describe-listeners --listener-arns $PROD_LISTENER --query 'Listeners[0].DefaultActions[0].TargetGroupArn' --output text)
+          LIVE_NAME=$(aws elbv2 describe-target-groups --target-group-arns $LIVE_TG --query 'TargetGroups[0].TargetGroupName' --output text)
+          LIVE=${LIVE_NAME#pl-}
+          if [ "$LIVE" = blue ]; then IDLE=green; else IDLE=blue; fi
+          IDLE_TG=$(aws elbv2 describe-target-groups --names pl-$IDLE --query 'TargetGroups[0].TargetGroupArn' --output text)
+          {
+            echo "ALB_DNS=$ALB_DNS"; echo "PROD_LISTENER=$PROD_LISTENER"; echo "TEST_LISTENER=$TEST_LISTENER"
+            echo "LIVE=$LIVE"; echo "IDLE=$IDLE"; echo "LIVE_TG=$LIVE_TG"; echo "IDLE_TG=$IDLE_TG"
+            echo "LIVE_SVC=property-api-$LIVE"; echo "IDLE_SVC=property-api-$IDLE"
+          } >> $GITHUB_ENV
+          echo "stack=up" >> $GITHUB_OUTPUT
+          echo "Live: $LIVE   Idle (deploy target): $IDLE"
+
+      - name: Deploy new image to the idle color
+        id: idle
+        if: steps.discover.outputs.stack == 'up'
+        run: |
+          # Start from the task definition prod is running right now (known-good
+          # config), change only the image, register a new revision.
+          LIVE_TD=$(aws ecs describe-services --cluster $CLUSTER --services $LIVE_SVC --query 'services[0].taskDefinition' --output text)
+          IDLE_PREV_TD=$(aws ecs describe-services --cluster $CLUSTER --services $IDLE_SVC --query 'services[0].taskDefinition' --output text)
+          echo "IDLE_PREV_TD=$IDLE_PREV_TD" >> $GITHUB_ENV
+          aws ecs describe-task-definition --task-definition $LIVE_TD --query taskDefinition > td.json
+          jq --arg IMG "$IMAGE:$GITHUB_SHA" --arg C "$CONTAINER" '
+            .containerDefinitions |= map(if .name == $C then .image = $IMG else . end)
+            | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities,
+                  .registeredAt, .registeredBy, .deregisteredAt)' td.json > td-new.json
+          NEW_TD=$(aws ecs register-task-definition --cli-input-json file://td-new.json --query taskDefinition.taskDefinitionArn --output text)
+          echo "NEW_TD=$NEW_TD" >> $GITHUB_ENV
+          echo "Registered $NEW_TD"
+          aws ecs update-service --cluster $CLUSTER --service $IDLE_SVC --task-definition $NEW_TD --desired-count 2 > /dev/null
+          echo "Waiting for $IDLE_SVC to be stable (tasks running and healthy in pl-$IDLE)..."
+          aws ecs wait services-stable --cluster $CLUSTER --services $IDLE_SVC
+
+      - name: Smoke test idle color through the :8080 test listener
+        if: steps.discover.outputs.stack == 'up'
+        run: |
+          aws elbv2 modify-listener --listener-arn $TEST_LISTENER \
+            --default-actions Type=forward,TargetGroupArn=$IDLE_TG > /dev/null
+          capstone/scripts/smoke-test.sh "http://$ALB_DNS:8080" "$GITHUB_SHA" 20
+
+      - name: Smoke test failed, put the idle color back (prod untouched)
+        if: failure() && steps.discover.outputs.stack == 'up' && env.IDLE_PREV_TD != ''
+        run: |
+          echo "::error::New build failed before cutover. Prod (:80 -> $LIVE) was never touched."
+          aws ecs update-service --cluster $CLUSTER --service $IDLE_SVC --task-definition $IDLE_PREV_TD --desired-count 1 > /dev/null
+          {
+            echo "### Deploy blocked before cutover"
+            echo "- Build \`$SHORT_SHA\` failed checks on the idle color ($IDLE)."
+            echo "- Prod stayed on **$LIVE**. Idle color reverted to \`${IDLE_PREV_TD##*/}\`."
+          } >> $GITHUB_STEP_SUMMARY
+
+      - name: Cutover prod :80 to the new color
+        if: steps.discover.outputs.stack == 'up'
+        run: |
+          aws elbv2 modify-listener --listener-arn $PROD_LISTENER \
+            --default-actions Type=forward,TargetGroupArn=$IDLE_TG > /dev/null
+          CUTOVER_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          echo "CUTOVER_AT=$CUTOVER_AT" >> $GITHUB_ENV
+          # The old live color becomes the new idle one behind :8080.
+          aws elbv2 modify-listener --listener-arn $TEST_LISTENER \
+            --default-actions Type=forward,TargetGroupArn=$LIVE_TG > /dev/null
+          echo "CUTOVER $LIVE -> $IDLE at $CUTOVER_AT"
+
+      - name: Smoke test prod :80
+        id: prodsmoke
+        if: steps.discover.outputs.stack == 'up'
+        run: capstone/scripts/smoke-test.sh "http://$ALB_DNS" "$GITHUB_SHA" 10
+
+      - name: Prod smoke failed, automatic rollback
+        if: failure() && steps.prodsmoke.outcome == 'failure'
+        run: |
+          aws elbv2 modify-listener --listener-arn $PROD_LISTENER \
+            --default-actions Type=forward,TargetGroupArn=$LIVE_TG > /dev/null
+          aws elbv2 modify-listener --listener-arn $TEST_LISTENER \
+            --default-actions Type=forward,TargetGroupArn=$IDLE_TG > /dev/null
+          echo "::error::Prod smoke failed after cutover; :80 rolled back to $LIVE at $(date -u +%FT%TZ)"
+          echo "### Rolled back: prod :80 is on **$LIVE** again" >> $GITHUB_STEP_SUMMARY
+
+      - name: Old color becomes a 1-task warm standby, promote :latest
+        if: steps.discover.outputs.stack == 'up'
+        run: |
+          aws ecs update-service --cluster $CLUSTER --service $LIVE_SVC --desired-count 1 > /dev/null
+          # :latest always means "last image that passed prod smoke"; a fresh
+          # terraform apply of infra/ starts from it.
+          docker tag $IMAGE:$GITHUB_SHA $IMAGE:latest
           docker push $IMAGE:latest
-          docker push $IMAGE:${{ github.sha }}
 
-      - name: Roll ECS onto the new image
-        run: aws ecs update-service --cluster $CLUSTER --service $SERVICE --force-new-deployment
-
-      - name: Wait until the new task is running
-        run: aws ecs wait services-stable --cluster $CLUSTER --services $SERVICE
+      - name: Job summary
+        if: steps.discover.outputs.stack == 'up'
+        run: |
+          {
+            echo "### Deployed \`$SHORT_SHA\` with blue/green"
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Live color now | **$IDLE** (\`${NEW_TD##*/}\`) |"
+            echo "| Previous color | $LIVE (1-task warm standby, behind :8080) |"
+            echo "| Image | \`$ECR_REPO:$GITHUB_SHA\` |"
+            echo "| Cutover (UTC) | $CUTOVER_AT |"
+            echo "| Prod URL | http://$ALB_DNS/health |"
+            echo ""
+            echo "Manual rollback: \`capstone/scripts/rollback.sh\`"
+          } >> $GITHUB_STEP_SUMMARY
