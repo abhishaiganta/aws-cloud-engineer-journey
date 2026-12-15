@@ -1,0 +1,20 @@
+[2026-12-15T04:36:10Z] BPA on for my-training-bucket-abhishaisd
+[2026-12-15T04:36:39Z] uploaded dump (131M) in 29s
+import_seconds=42
++------------+--------+----------+---------+
+| total_rows | r1_ids | first_id | last_id |
++------------+--------+----------+---------+
+|      55212 |  55212 | R100001  | R155212 |
++------------+--------+----------+---------+
++---------------+------------+-------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+---------+---------------+---------+------------+
+| Table         | Non_unique | Key_name    | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment | Index_comment | Visible | Expression |
++---------------+------------+-------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+---------+---------------+---------+------------+
+| rets_property |          0 | PRIMARY     |            1 | id          | A         |       41112 |     NULL |   NULL |      | BTREE      |         |               | YES     | NULL       |
+| rets_property |          0 | L_ListingID |            1 | L_ListingID | A         |       41112 |     NULL |   NULL | YES  | BTREE      |         |               | YES     | NULL       |
+| rets_property |          1 | idx_L_City  |            1 | L_City      | A         |        1045 |     NULL |   NULL | YES  | BTREE      |         |               | YES     | NULL       |
++---------------+------------+-------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+---------+---------------+---------+------------+
+
+[2026-12-15T04:37:33Z] import finished in 54s total
+[2026-12-15T04:37:35Z] creating seed snapshot propertylite-seed (rebuilds can restore from it)
+[2026-12-15T04:40:37Z] seed snapshot ready
+[2026-12-15T04:40:38Z] dump deleted from s3://my-training-bucket-abhishaisd/private/rets_property_clean.sql

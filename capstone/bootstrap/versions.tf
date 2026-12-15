@@ -8,17 +8,17 @@ terraform {
     }
   }
 
-  # Bootstrap creates the state bucket, so its first apply runs with local state.
-  # After that first apply, uncomment this block and run
-  #   terraform init -migrate-state
-  # to move bootstrap's own state into the bucket it just created.
-  # backend "s3" {
-  #   bucket       = "propertylite-tfstate-722160255251"
-  #   key          = "bootstrap/terraform.tfstate"
-  #   region       = "us-east-1"
-  #   encrypt      = true
-  #   use_lockfile = true
-  # }
+  # Bootstrap creates the state bucket, so its very first apply ran with local
+  # state; then this block was added and `terraform init -migrate-state` moved
+  # bootstrap's own state into the bucket it had just created.
+  # (Fresh account: comment this out, apply, uncomment, init -migrate-state.)
+  backend "s3" {
+    bucket       = "propertylite-tfstate-722160255251"
+    key          = "bootstrap/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
+    use_lockfile = true
+  }
 }
 
 provider "aws" {
