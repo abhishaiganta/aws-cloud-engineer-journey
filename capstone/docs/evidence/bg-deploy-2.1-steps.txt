@@ -1,0 +1,24 @@
+JOB test 2026-12-15T04:45:58Z -> 2026-12-15T04:46:19Z
+  04:45:59Z  04:46:01Z  Set up job
+  04:46:01Z  04:46:05Z  Run actions/checkout@v7
+  04:46:05Z  04:46:11Z  Run actions/setup-python@v7
+  04:46:11Z  04:46:15Z  Run pip install -r requirements-dev.txt
+  04:46:15Z  04:46:15Z  Run python -m pytest -q
+  04:46:15Z  04:46:15Z  Post Run actions/setup-python@v7
+  04:46:15Z  04:46:16Z  Post Run actions/checkout@v7
+  04:46:16Z  04:46:16Z  Complete job
+JOB deploy 2026-12-15T04:46:21Z -> 2026-12-15T04:50:45Z
+  04:46:22Z  04:46:23Z  Set up job
+  04:46:23Z  04:46:24Z  Run actions/checkout@v7
+  04:46:24Z  04:46:25Z  Assume AWS role via OIDC (no stored keys)
+  04:46:25Z  04:46:38Z  Build and push :<sha>
+  04:46:38Z  04:46:44Z  Find live and idle colors
+  04:46:44Z  04:50:23Z  Deploy new image to the idle color
+  04:50:23Z  04:50:25Z  Smoke test idle color through the :8080 test listener
+  04:50:25Z  04:50:27Z  Cutover prod :80 to the new color
+  04:50:27Z  04:50:40Z  Smoke test prod :80
+  04:50:40Z  04:50:42Z  Old color becomes a 1-task warm standby, promote :latest
+  04:50:42Z  04:50:42Z  Job summary
+  04:50:42Z  04:50:42Z  Post Assume AWS role via OIDC (no stored keys)
+  04:50:42Z  04:50:42Z  Post Run actions/checkout@v7
+  04:50:42Z  04:50:42Z  Complete job

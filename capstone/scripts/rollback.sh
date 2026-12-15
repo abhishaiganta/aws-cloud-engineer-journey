@@ -16,6 +16,7 @@ n=$(healthy_count "$IDLE_TG")
 # Make sure :8080 is on the standby, then smoke it (no commit pin: any good build).
 aws elbv2 modify-listener --listener-arn $TEST_LISTENER --default-actions Type=forward,TargetGroupArn=$IDLE_TG >/dev/null
 "$HERE/smoke-test.sh" "http://$ALB_DNS:8080" "" 5 | tee -a "$LOGFILE" || die "standby failed smoke test; not rolling back"
+TARGET_COMMIT=$(curl -s --max-time 5 "http://$ALB_DNS:8080/health" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("commit",""))')
 
 if [ "${1:-}" != "--yes" ]; then
   read -r -p "Flip prod :80 from $LIVE to $IDLE? [y/N] " a; [ "$a" = y ] || die "aborted"
@@ -26,8 +27,12 @@ aws elbv2 modify-listener --listener-arn $PROD_LISTENER --default-actions Type=f
 aws elbv2 modify-listener --listener-arn $TEST_LISTENER --default-actions Type=forward,TargetGroupArn=$LIVE_TG >/dev/null
 log "ROLLBACK: prod :80 now -> $IDLE (listener change took $(( $(epoch) - T0 ))s)"
 
-# Standby was 1 task; give the new live color full capacity.
+# Standby was 1 task; give the new live color full capacity, demote the old one.
 aws ecs update-service --cluster $CLUSTER --service $IDLE_SVC --desired-count 2 >/dev/null
-log "scaled $IDLE_SVC to 2"
-"$HERE/smoke-test.sh" "http://$ALB_DNS" "" 5 | tee -a "$LOGFILE"
+aws ecs update-service --cluster $CLUSTER --service $LIVE_SVC --desired-count 1 >/dev/null
+log "scaled $IDLE_SVC to 2, $LIVE_SVC to 1 (warm standby)"
+# Pin the commit so the check can't pass on the old build while the ALB
+# listener change is still propagating (~5-10 s).
+"$HERE/smoke-test.sh" "http://$ALB_DNS" "$TARGET_COMMIT" 10 | tee -a "$LOGFILE"
+log "prod :80 confirmed on commit $TARGET_COMMIT after $(( $(epoch) - T0 ))s"
 log "done. Log: $LOGFILE"

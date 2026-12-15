@@ -1,0 +1,16 @@
+  04:52:03Z  04:52:04Z  success  Set up job
+  04:52:04Z  04:52:05Z  success  Run actions/checkout@v7
+  04:52:05Z  04:52:06Z  success  Assume AWS role via OIDC (no stored keys)
+  04:52:06Z  04:52:20Z  success  Build and push :<sha>
+  04:52:20Z  04:52:25Z  success  Find live and idle colors
+  04:52:25Z  04:55:34Z  success  Deploy new image to the idle color
+  04:55:34Z  04:57:44Z  failure  Smoke test idle color through the :8080 test listener
+  04:57:44Z  04:57:45Z  success  Smoke test failed, put the idle color back (prod untouched)
+  04:57:45Z  04:57:45Z  skipped  Cutover prod :80 to the new color
+  04:57:45Z  04:57:45Z  skipped  Smoke test prod :80
+  04:57:45Z  04:57:45Z  skipped  Prod smoke failed, automatic rollback
+  04:57:45Z  04:57:45Z  skipped  Old color becomes a 1-task warm standby, promote :latest
+  04:57:45Z  04:57:45Z  skipped  Job summary
+  04:57:45Z  04:57:45Z  success  Post Assume AWS role via OIDC (no stored keys)
+  04:57:45Z  04:57:45Z  success  Post Run actions/checkout@v7
+  04:57:45Z  04:57:45Z  success  Complete job

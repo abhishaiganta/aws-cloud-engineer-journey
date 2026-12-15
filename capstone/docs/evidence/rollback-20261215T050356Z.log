@@ -1,0 +1,6 @@
+[2026-12-15T05:04:02Z] prod :80 -> blue   standby -> green
+SMOKE PASS http://propertylite-alb-1522562357.us-east-1.elb.amazonaws.com:8080 (attempt 1): {"commit":"a954947","status":"ok","version":"2.3"}
+[2026-12-15T05:04:06Z] ROLLBACK: prod :80 now -> green (listener change took 2s)
+[2026-12-15T05:04:07Z] scaled property-api-green to 2
+SMOKE PASS http://propertylite-alb-1522562357.us-east-1.elb.amazonaws.com (attempt 1): {"commit":"9b56c20","status":"ok","version":"2.1"}
+[2026-12-15T05:04:08Z] done. Log: /home/abhis/aws-cloud-engineer-journey/capstone/scripts/../docs/evidence/rollback-20261215T050356Z.log
