@@ -1,0 +1,18 @@
+## high-cpu-property-api
+2026-12-14T21:13:37.585000-08:00	Alarm updated from ALARM to OK
+2026-12-14T21:10:37.585000-08:00	Alarm updated from OK to ALARM
+2026-12-14T20:36:37.585000-08:00	Alarm updated from INSUFFICIENT_DATA to OK
+2026-12-14T20:21:41.479000-08:00	Alarm updated from ALARM to OK
+2026-12-14T20:13:41.477000-08:00	Alarm updated from OK to ALARM
+2026-12-14T20:04:41.477000-08:00	Alarm updated from INSUFFICIENT_DATA to OK
+## scaling activities
+2026-12-14T21:10:06.387000-08:00	service/training-cluster/property-api-green	Setting desired count to 4.	Successful
+## all alarms now
+TargetTracking-service/training-cluster/property-api-blue-AlarmHigh-b0d378e2-92dd-4e16-be2f-532f7e09fc84	OK
+TargetTracking-service/training-cluster/property-api-green-AlarmHigh-a5931231-4461-48dd-913d-ee001b0a248f	ALARM
+high-cpu-property-api	OK
+propertylite-rds-cpu	OK
+propertylite-rds-free-storage	OK
+propertylite-target-5xx	OK
+propertylite-unhealthy-blue	OK
+propertylite-unhealthy-green	OK

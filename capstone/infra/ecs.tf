@@ -67,11 +67,25 @@ resource "aws_iam_role_policy" "execution_db_secret" {
   })
 }
 
-# Task role = what the running app process can do. The app itself calls no AWS
-# APIs; the only permission is the SSM channel ECS Exec needs.
+# Task role = what the running app process can do: re-read its own DB secret
+# after a rotation, plus the SSM channel ECS Exec needs.
 resource "aws_iam_role" "task" {
   name               = "${var.name}-ecs-task"
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_trust.json
+}
+
+resource "aws_iam_role_policy" "task_db_secret" {
+  name = "reread-db-secret"
+  role = aws_iam_role.task.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "OnlyTheRdsManagedSecret"
+      Effect   = "Allow"
+      Action   = "secretsmanager:GetSecretValue"
+      Resource = local.db_secret
+    }]
+  })
 }
 
 resource "aws_iam_role_policy" "task_exec" {
@@ -118,6 +132,8 @@ resource "aws_ecs_task_definition" "app" {
       { name = "DB_PORT", value = tostring(aws_db_instance.main.port) },
       { name = "DB_NAME", value = "training_data" },
       { name = "DB_USER", value = aws_db_instance.main.username },
+      # The ARN only, so the app can re-read the password after a rotation.
+      { name = "DB_SECRET_ARN", value = local.db_secret },
     ]
 
     # ECS fetches the `password` key of the RDS-managed secret at task start and

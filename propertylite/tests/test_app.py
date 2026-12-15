@@ -155,3 +155,42 @@ def test_db_down_returns_503(client, monkeypatch):
     assert client.get("/properties").status_code == 503
     assert client.get("/ready").status_code == 503
     assert client.get("/health").status_code == 200  # health stays DB-free
+
+
+def test_access_denied_rereads_secret_and_reconnects(client, monkeypatch):
+    """After a rotation the injected password is stale: MySQL says 1045.
+    The app must re-read the secret once and reconnect, not return 503."""
+    monkeypatch.setattr(appmod, "DB_HOST", "db.example.internal")
+    monkeypatch.setattr(appmod, "DB_SECRET_ARN", "arn:aws:secretsmanager:us-east-1:111122223333:secret:x")
+    monkeypatch.setattr(appmod._local, "conn", None, raising=False)
+    monkeypatch.setitem(appmod._password, "value", "old")
+    good = FakeConn([{"L_ListingID": "R100001"}])
+
+    def connect():
+        if appmod._password["value"] == "old":
+            raise OSError(appmod.ACCESS_DENIED, "Access denied for user 'admin'")
+        return good
+
+    def refresh():
+        appmod._password["value"] = "new"
+        return True
+
+    monkeypatch.setattr(appmod, "_connect", connect)
+    monkeypatch.setattr(appmod, "_refresh_password", refresh)
+    r = client.get("/properties/R100001")
+    assert r.status_code == 200
+    assert appmod._password["value"] == "new"
+
+
+def test_other_db_errors_do_not_refresh(client, monkeypatch):
+    monkeypatch.setattr(appmod, "DB_HOST", "db.example.internal")
+    monkeypatch.setattr(appmod._local, "conn", None, raising=False)
+    called = []
+    monkeypatch.setattr(appmod, "_refresh_password", lambda: called.append(1) or True)
+
+    def connect():
+        raise OSError(2003, "Can't connect")
+
+    monkeypatch.setattr(appmod, "_connect", connect)
+    assert client.get("/properties").status_code == 503
+    assert called == []

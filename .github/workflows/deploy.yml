@@ -99,12 +99,13 @@ jobs:
         id: idle
         if: steps.discover.outputs.stack == 'up'
         run: |
-          # Start from the task definition prod is running right now (known-good
-          # config), change only the image, register a new revision.
-          LIVE_TD=$(aws ecs describe-services --cluster $CLUSTER --services $LIVE_SVC --query 'services[0].taskDefinition' --output text)
+          # Start from the newest revision of the family: that carries the latest
+          # config, whether Terraform (env vars, roles) or a previous deploy
+          # registered it. Change only the image and register a new revision.
           IDLE_PREV_TD=$(aws ecs describe-services --cluster $CLUSTER --services $IDLE_SVC --query 'services[0].taskDefinition' --output text)
           echo "IDLE_PREV_TD=$IDLE_PREV_TD" >> $GITHUB_ENV
-          aws ecs describe-task-definition --task-definition $LIVE_TD --query taskDefinition > td.json
+          aws ecs describe-task-definition --task-definition property-api --query taskDefinition > td.json
+          echo "Base: $(jq -r '.family + ":" + (.revision|tostring)' td.json)"
           jq --arg IMG "$IMAGE:$GITHUB_SHA" --arg C "$CONTAINER" '
             .containerDefinitions |= map(if .name == $C then .image = $IMG else . end)
             | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities,
