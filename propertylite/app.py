@@ -14,7 +14,7 @@ import threading
 
 from flask import Flask, jsonify, request
 
-VERSION = "2.0"
+VERSION = "2.1"
 COMMIT = os.environ.get("GIT_SHA", "local")[:7]
 
 # The seven columns the API has always exposed (see the field glossary in the README).
