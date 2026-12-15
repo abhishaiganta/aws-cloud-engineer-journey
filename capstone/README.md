@@ -20,7 +20,20 @@ PropertyLite is the small Flask listings API from Week 0. In this capstone I con
 
 ## Results at a glance
 
-REPLACE_RESULTS_TABLE
+| What | Measured (2026-12-15) | Write-up |
+|---|---|---|
+| Real blue/green deploy (2.0 → 2.1) | push to done **4m44s**; **0 of 3,206** prod requests failed; ALB listener change live in ~9s | [blue-green](docs/blue-green.md) |
+| Broken release (2.2: wrong table name, tests and health checks green) | caught by the :8080 smoke test; **prod never moved, 0 of 3,945 failed** | [blue-green](docs/blue-green.md) |
+| Manual rollback / roll forward | ~1s API call, live in 6 to 10s, **0 of 900 failed** | [blue-green](docs/blue-green.md) |
+| Password in plaintext anywhere (task def, image, tfvars, state, git) | **none** | [secrets](docs/secrets.md) |
+| Secret rotation without restarting tasks | 2.3: **2m48s of 503s**, then 2.4: ~32s, then 2.5: **0 errors** | [secrets](docs/secrets.md) |
+| Row deleted → back via snapshot restore | restore **5m07s**, incident → API 200 **5m47s** | [backup-restore](docs/backup-restore.md) |
+| Row deleted → back via point-in-time restore | restore **9m36s**, incident → API 200 **13m12s** | [backup-restore](docs/backup-restore.md) |
+| All live tasks in AZ a killed | back to full capacity **77s**, 1 failed request | [dr-runbook](docs/dr-runbook.md) |
+| AZ a network cut (deny-all NACL) | ALB detection **23s** (57 timeouts), 0 errors after; full capacity **261s** | [dr-runbook](docs/dr-runbook.md) |
+| CPU alarm under load | ALARM 05:10:37, auto scaling 2 → 4 tasks, OK 05:13:37 | [observability](docs/observability.md) |
+| `terraform destroy` | **6m58s** (75 resources) | below |
+| `terraform apply` from scratch (data from seed snapshot) | **11m06s** (70 resources), prod smoke PASS at **11m50s**; `terraform plan` afterwards: no changes | below |
 
 ## What's in here
 
@@ -91,14 +104,14 @@ terraform apply
 
 ```bash
 cd capstone/infra
-terraform destroy                     # ~REPLACE_DESTROY_TIME
+terraform destroy                     # ~7 min
 ../scripts/audit.sh                   # only bootstrap items should remain
 
 # Rebuild, restoring data from the seed snapshot (no re-import)
-terraform apply -var db_snapshot_identifier=propertylite-seed    # ~REPLACE_REBUILD_TIME
+terraform apply -var db_snapshot_identifier=propertylite-seed    # ~12 min to a passing smoke test
 ```
 
-**Measured rebuild:** REPLACE_REBUILD_DETAIL
+**Measured rebuild (2026-12-15):** destroy started 06:42:57 and took **6m58s** (75 resources; RDS deletion 3m56s was the long pole). Apply started 06:50:01: **11m06s** for 70 resources, then `smoke-test.sh` passed on :80 at **11m50s** (serving release 2.5, commit `b9c9451`, data from `propertylite-seed`). The RDS restore is the critical path (**10m36s**). The NAT gateway (2m05s) and ALB (2m23s) finish long before it. `terraform plan` right after: *No changes*. No console clicks at any point.
 
 Why a rebuild just works: the image survives in ECR (`:latest` is always the last build that passed prod smoke), the data survives in the `propertylite-seed` snapshot, and state lives in S3. The services start from `:latest` and the DB comes back from the snapshot with a brand new managed secret, which the new tasks read at start.
 
@@ -106,7 +119,7 @@ Things that do **not** carry over: the SNS email subscription (confirm it again)
 
 ## Costs
 
-REPLACE_COSTS
+About **$0.15/hour** while `infra/` is up (NAT 30%, Fargate 25%, ALB 20%, RDS 13%, public IPv4 10%), so ~$3.60/day if left running. About **$0.10/month** when torn down (ECR images, seed snapshot, state bucket). The whole capstone build, all drills and the rebuild test came to roughly $0.50 of free-plan credits. Details and one optimization per driver: [docs/cost.md](docs/cost.md).
 
 ## Decisions
 

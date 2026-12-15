@@ -36,6 +36,6 @@ From `week-11/evidence/cost-explorer-cli.txt` (Oct 1 to Dec 15): **$0.76 total**
 | **RDS** | Already the smallest Graviton class. For dev, **stop** the instance between sessions (stops for 7 days max), or since the seed snapshot exists, keep destroying it | storage only while stopped | |
 | **Public IPv4** | IPv6 / dual-stack ALB, no public IPs on tasks (already done) | $0.005/h per address avoided | |
 | **Logs** | 7-day retention (already set; Week 9 used 1 day) | minimal | |
-| **Everything** | **Tear down after every session** (`terraform destroy`, then `scripts/audit.sh`). This is by far the biggest lever: ~$108/month → ~$0.10/month | ~99% | rebuild takes about REBUILD_SHORT |
+| **Everything** | **Tear down after every session** (`terraform destroy`, then `scripts/audit.sh`). This is by far the biggest lever: ~$108/month → ~$0.10/month | ~99% | rebuild takes ~12 min (measured 11m50s) |
 
 Budgets: the Week 1 zero-spend budget plus `propertylite-capstone-monthly` ($5, alert at 80% actual and 100% forecast) in `bootstrap/budget.tf`.

@@ -55,7 +55,7 @@ In VS Code, show `capstone/` tree:
 - Open `backend.tf`: "Remote state in S3, versioned and encrypted, with S3-native locking."
 - Open `ecs.tf` at `secrets = [...]`: "This is the only place the password is referenced: a pointer, not a value."
 - Run `terraform plan` in `capstone/infra`: "No changes, so what's running matches the code exactly." (The ignore_changes on the listener and services is why a deploy doesn't show up as drift.)
-- Mention: "A full destroy and rebuild takes **REBUILD_TIME**." (Fill this in from the README.)
+- Mention: "A full destroy takes about 7 minutes, and a rebuild from nothing to a passing smoke test took 11 minutes 50 seconds. The database restore is most of that."
 
 ### 3:30 to 5:30 Live deploy with blue/green (depth item 1)
 1. Start the **probe** pane: `python3 capstone/scripts/probe.py http://$ALB/health --rate 5 --duration 0`. "This hits prod five times a second and prints any failure and every version change."
@@ -69,10 +69,10 @@ In VS Code, show `capstone/` tree:
 1. "Now I'll lose data on purpose." Spare pane:
    `capstone/scripts/db.sh "DELETE FROM rets_property WHERE L_ListingID='R100001'"`
 2. `curl -s -w ' %{http_code}\n' http://$ALB/properties/R100001`, which shows **404**. "That listing is gone from prod."
-3. "Recovery means restoring from a snapshot, and RDS always restores into a **new** instance. That takes about RESTORE_MIN minutes, so I ran it before recording." Show the RDS console with `propertylite-db-restored` **Available**, and the drill log with its timestamps (`docs/evidence/restore-drill-*.log`).
+3. "Recovery means restoring from a snapshot, and RDS always restores into a **new** instance. That took about 5 minutes when I measured it, so I ran it before recording." Show the RDS console with `propertylite-db-restored` **Available**, and the drill log with its timestamps (`docs/evidence/restore-drill-*.log`).
 4. Copy the row back from the restored instance (from the restore-drill script, the copy step):
-   `capstone/scripts/db.sh --script /tmp/copy-row.sh` (prepared off camera with the restored host filled in).
-5. `curl` the row again and get **200**. "Back. Measured end to end it was RECOVERY_TIME from the incident to the API serving the row again, with an RPO of zero for this row because the snapshot was taken just before."
+   `capstone/scripts/copy-row-back.sh R100001` (reads the row from `propertylite-db-restored`, writes it into prod, prints a checksum and the API status).
+5. `curl` the row again and get **200**. "Back. Measured end to end it was 5 minutes 47 seconds from the incident to the API serving the row again, with an RPO of zero for this row because the snapshot was taken just before."
 6. "I copied one row back instead of pointing the app at the restored database, because repointing would throw away every write made after the snapshot."
 
 ### 7:30 to 8:30 Observability
@@ -81,8 +81,8 @@ In VS Code, show `capstone/` tree:
 - Gmail: the ALARM email and the OK email.
 
 ### 8:30 to 9:30 Secrets and DR, with numbers
-- Secrets: show the task definition JSON in the ECS console. "`DB_PASSWORD` is a `valueFrom` ARN, not a value. The execution role can read exactly one secret." Rotation result: "I rotated it. Running tasks kept working on open connections, and a restart picked up the new password."
-- DR: "I killed every task in AZ a: back to full capacity in DR_A s with DR_A_ERR failed requests. Then I cut AZ a off the network with a deny-all NACL: the ALB stopped sending traffic there in about DR_B_DETECT s, and after evacuating to AZ b we were at full capacity in DR_B s. The honest part: the database is single-AZ, so a real AZ a outage takes the data tier down. RPO is about 5 minutes with point-in-time restore, and the fix is Multi-AZ RDS for about $12 more a month."
+- Secrets: show the task definition JSON in the ECS console. "`DB_PASSWORD` is a `valueFrom` ARN, not a value. The execution role can read exactly one secret." Rotation result: "RDS rotates this password every 7 days. My first test showed the app would return errors for almost 3 minutes after each rotation, because ECS only injects the secret at task start. I fixed the app to re-read the secret, including the pending version mid-rotation, and the last run had zero errors."
+- DR: "I killed every task in AZ a: back to full capacity in 77 seconds with one failed request. Then I cut AZ a off the network with a deny-all NACL: the ALB stopped sending traffic there in 23 seconds, and after evacuating to AZ b we were at full capacity in 261 seconds. The honest part: the database is single-AZ, so a real AZ a outage takes the data tier down. RPO is about 5 minutes with point-in-time restore, and the fix is Multi-AZ RDS for about $12 more a month."
 
 ### 9:30 to 10:00 Teardown and next steps
 - `terraform destroy` in `capstone/infra` (let it run). Then `capstone/scripts/audit.sh` shows only the bootstrap survivors.
