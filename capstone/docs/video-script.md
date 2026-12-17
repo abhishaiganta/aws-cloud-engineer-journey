@@ -172,8 +172,8 @@ capstone/scripts/demo.sh status R100001
 **DO:** browser tab 5, RDS Databases list. Point at `propertylite-db-restored`, status **Available**.
 > "To recover, I restore from a backup. RDS always restores into a brand-new instance. It never overwrites the existing one. That takes five to thirteen minutes, so I ran it before I started recording. Here it is, restored from a snapshot I took before the delete."
 
-**DO:** VS Code, open the newest `capstone/docs/evidence/restore-drill-snapshot-*.log`.
-> "This is the drill log with a timestamp on every step. When I measured it, it was 5 minutes 47 seconds from the delete to the API serving the row again. Point-in-time restore took 13 minutes 12."
+**DO:** VS Code, open `capstone/docs/evidence/restore-drill-snapshot-20261217T040259Z.log` (the pre-run from today).
+> "This is the log from that run, with a timestamp on every step. The snapshot took about 3 minutes, the restore about 5 and a half, and it was 6 minutes 19 seconds from the delete to the API serving the row again. My first measured run was 5 minutes 47, and a point-in-time restore took 13 minutes 12."
 
 **DO:** spare pane:
 ```bash

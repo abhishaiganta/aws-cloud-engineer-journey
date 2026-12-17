@@ -1,0 +1,44 @@
+[2026-12-17T04:03:05Z] === restore drill (snapshot), row R100001, prod propertylite-db ===
+[2026-12-17T04:03:06Z] T0 API before: HTTP 200
++-------------+----------------------------------+
+| L_ListingID | row_checksum                     |
++-------------+----------------------------------+
+| R100001     | 9a3601d20f6f8e881157eafa254ff7ab |
++-------------+----------------------------------+
+
++------------+
+| total_rows |
++------------+
+|      55212 |
++------------+
+
+[2026-12-17T04:03:26Z] T1 snapshot propertylite-drill-20261217T040259Z started
+[2026-12-17T04:06:29Z] T2 snapshot available after 184s
++---------+
+| deleted |
++---------+
+|       1 |
++---------+
+
+[2026-12-17T04:06:42Z] T3 INCIDENT: deleted R100001 at 2026-12-17T04:06:31Z
+[2026-12-17T04:06:44Z] T4 API after delete: HTTP 404 (expect 404)
+[2026-12-17T04:06:50Z] T5 restore of propertylite-db-restored started
+[2026-12-17T04:12:25Z] T6 restored instance available after 337s
+[2026-12-17T04:12:25Z] T7 row on the restored copy:
++-------------+----------------------------------+
+| L_ListingID | row_checksum                     |
++-------------+----------------------------------+
+| R100001     | 9a3601d20f6f8e881157eafa254ff7ab |
++-------------+----------------------------------+
+
+1934
++-------------+----------------------------------+
+| L_ListingID | row_checksum                     |
++-------------+----------------------------------+
+| R100001     | 9a3601d20f6f8e881157eafa254ff7ab |
++-------------+----------------------------------+
+
+[2026-12-17T04:12:48Z] T8 row copied back into prod
+[2026-12-17T04:12:50Z] T9 API after recovery: HTTP 200 (expect 200)
+[2026-12-17T04:12:50Z] RECOVERY TIME (incident -> API 200): 379s
+[2026-12-17T04:12:50Z] === drill complete. Log: /home/abhis/aws-cloud-engineer-journey/capstone/scripts/../docs/evidence/restore-drill-snapshot-20261217T040259Z.log ===
