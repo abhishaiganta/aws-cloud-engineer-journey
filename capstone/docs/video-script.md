@@ -1,98 +1,228 @@
 # Capstone walkthrough: 10-minute video script
 
-The handbook asks for a 10-minute recording that narrates the architecture, demos **two depth items live** and shows **a real deploy end to end**. My two live depth items are **blue/green** (it is the deploy) and **backup/restore**. Secrets and DR are covered with their measured numbers.
+The handbook asks for a 10-minute recording that walks through the architecture, demos **two depth items live** and shows **a real deploy end to end**. My two live depth items are **blue/green** (it's the deploy) and **backup/restore**. I also show the **secrets** proof live, since it takes 30 seconds, and give the **DR** drill's measured numbers.
 
-Record with **OBS Studio** (free, Windows): one scene with the browser and Windows Terminal side by side, mic on, 1080p, 30 fps, MP4. Clipchamp works for trimming and the time-lapse. Upload as **unlisted** on YouTube (or Loom), then paste the link in `capstone/README.md` and the top-level `README.md`.
+How to read this: **DO** is what I type or click, **SHOW** is what should be on screen, and **SAY** is what I say. I don't have to read the SAY lines word for word. They're there so I never go blank, and every number in them is a real measured number from `docs/`.
+
+The deploy takes about 4 minutes 45 seconds from push to cutover (measured: tests 20s, build 15s, green becoming healthy about 3m40s, then smoke, cutover and prod smoke in about 20s). So I **push early, at 2:15**, and do the Terraform tour and the secrets proof while green is coming up. By the time I come back to Actions, it's at the smoke test.
+
+Record with **OBS Studio** (free): one Display Capture scene, mic on, 1920x1080, 30 fps, MP4. Upload as **unlisted** on YouTube, then paste the link in `capstone/README.md` and the top-level `README.md`.
 
 ---
 
-## Pre-flight (start 45 minutes before recording)
+## Pre-flight (start about 60 minutes before recording)
 
-**Infra**
-- [ ] `cd capstone/infra && terraform apply -var db_snapshot_identifier=propertylite-seed -var enable_bastion=true` (the bastion is needed for the restore demo)
-- [ ] Confirm the new SNS subscription email (every rebuild recreates it)
-- [ ] `capstone/scripts/smoke-test.sh http://$(terraform output -raw alb_dns_name)` passes
-- [ ] Prod is on a known color and version: `curl -s http://$ALB/health`
-- [ ] Open the GitHub Actions tab on the last green run, so the viewer sees what a run looks like before the live one
-- [ ] **Restore pre-run.** A restore takes ~10 to 20 minutes, too long to wait on camera. 30 minutes before recording, run `KEEP_RESTORED=yes capstone/scripts/restore-drill.sh` once, and keep `propertylite-db-restored` and its log. On camera I show the log and the restored instance, then delete a row live and copy it back from the restored copy (Act 5). That last part takes about 30 seconds.
-- [ ] Fire an alarm 10 minutes before so the dashboard shows a real ALARM: `python3 capstone/scripts/load.py http://$ALB/properties --concurrency 60 --duration 420`, then let it return to OK
-- [ ] Prepare the version bump in the editor (`VERSION = "2.1"` in `propertylite/app.py`) but don't commit it yet
+### 1. Build the stack (about 12 minutes; Claude can run this for me)
+```bash
+cd ~/aws-cloud-engineer-journey/capstone/infra
+terraform apply -var db_snapshot_identifier=propertylite-seed -var enable_bastion=true
+```
+The DB comes back from the `propertylite-seed` snapshot, so no data load is needed. The bastion is on because the restore demo runs SQL through it. Prod comes up on the image tagged `:latest`, which is **version 2.5**.
 
-**Screen hygiene**
-- [ ] Close every unrelated window. A translucent terminal leaked other apps in an earlier screenshot, so set the terminal opacity to 100%
-- [ ] Terminal font size 18+, dark theme, short prompt: `PS1='\W $ '`
-- [ ] Hide the account ID: in the console, collapse the account menu and don't open it. Never `cat terraform.tfvars`, never print a secret value, never run `aws sts get-caller-identity` on camera
-- [ ] Browser zoom at 125%. Bookmarks: Actions tab, CloudWatch dashboard `training-dashboard`, ECS cluster `training-cluster`, RDS databases, Secrets Manager
-- [ ] Notifications off (Windows Focus Assist), phone silent
+### 2. Confirm the alert email
+A rebuild recreates the SNS subscription. Open the "AWS Notification - Subscription Confirmation" email for `training-alerts` and click **Confirm subscription**. Without this, no alarm email arrives.
 
-**Terminals** (Windows Terminal, three panes)
-1. **Main:** repo root, `export ALB=<dns>`
-2. **Probe:** ready to start `python3 capstone/scripts/probe.py http://$ALB/health --rate 5 --duration 0`
-3. **Spare:** for the restore commands
+### 3. Check it's healthy
+```bash
+cd ~/aws-cloud-engineer-journey
+capstone/scripts/smoke-test.sh $(capstone/scripts/demo.sh url)
+capstone/scripts/demo.sh colors
+```
+Expect the smoke test to PASS and `prod :80 /health` to say `2.5`. Write down which color is live, because that tells me which color the deploy will go to.
+
+### 4. Pre-run the restore (about 15 minutes, start 45 minutes before)
+A restore takes 5 to 13 minutes, which is too long to wait through on camera.
+```bash
+KEEP_RESTORED=yes capstone/scripts/restore-drill.sh
+```
+This runs the whole drill once (snapshot, delete R100001, restore into a **new** instance `propertylite-db-restored`, copy the row back) and **keeps** the restored instance. On camera I delete the row again and copy it back from that instance. Check that it ends with `API after recovery: HTTP 200` and note the newest `docs/evidence/restore-drill-snapshot-*.log`.
+
+### 5. Fire the CPU alarm (start 20 minutes before)
+```bash
+python3 capstone/scripts/load.py $(capstone/scripts/demo.sh url)/properties --concurrency 60 --duration 420
+```
+Wait for the **ALARM** email, then for **OK** about 5 minutes after the load stops. Now the alarm's history and my inbox show a real cycle.
+
+### 6. Prepare the release (don't commit yet)
+In VS Code, change `propertylite/app.py` line 19 to `VERSION = "2.6"` and save. Leave it uncommitted.
+
+### 7. Screen hygiene
+- [ ] Close every unrelated window. Terminal opacity at 100% (a translucent terminal leaked other apps in an earlier screenshot). Windows Focus Assist on, phone silent.
+- [ ] Terminal font 18 or bigger, dark theme, short prompt: `PS1='\W $ '`
+- [ ] Never on screen: `terraform.tfvars`, `aws sts get-caller-identity`, the console's account menu (top right), any secret value. `demo.sh` masks the account ID for me.
+- [ ] In Actions, don't expand the **Build and push** or **Assume AWS role** steps. Their logs show the registry address, which includes the account ID.
+- [ ] In the RDS console, stay on the **Databases** list. The Configuration tab shows ARNs.
+- [ ] In Gmail, search `training-alerts` first so only the alarm emails show.
+- [ ] Browser zoom 125%.
+
+### 8. What's open when I hit record
+**Windows Terminal, 3 panes**, all at the repo root, with `export ALB=$(capstone/scripts/demo.sh url)` run in each:
+1. **Main** (big, left)
+2. **Probe** (top right): typed but not run yet: `python3 capstone/scripts/probe.py $ALB/health --rate 5 --duration 0`
+3. **Spare** (bottom right)
+
+**VS Code** with the repo open: `capstone/docs/architecture.png` in one tab, the edited `propertylite/app.py` in another.
+
+**Browser tabs, in this order:**
+1. GitHub, repo **Actions** tab
+2. GitHub Actions run **"release 2.2 (deliberately broken...)"** (the red one)
+3. CloudWatch, **Dashboards**, `training-dashboard`, time range 1h
+4. CloudWatch, **Alarms**, `high-cpu-property-api`, History tab
+5. RDS, **Databases** list
+6. Gmail, searched for `training-alerts`
 
 ---
 
 ## Run of show
 
-### 0:00 to 0:45 Intro
-> "This is PropertyLite, a small Flask API over 55,000 real, sanitized property listings from IDX Exchange data. Over twelve weeks I took it from a script on my laptop to what I'd call production: a load-balanced container service in two availability zones, a managed database, a pipeline that is the only way code reaches prod, monitoring that pages me, and recovery steps I've actually measured. Everything you'll see is built by Terraform. I don't click anything into existence."
+### 0:00 to 0:40 Intro
+**DO** (main pane):
+```bash
+capstone/scripts/demo.sh listing R100001
+capstone/scripts/demo.sh city Fresno
+```
+**SHOW:** HTTP 200 with the ID, city and status, then the Fresno count.
 
-Show: `curl -s http://$ALB/properties/R100001 | jq` and `curl -s "http://$ALB/properties?city=Fresno" | jq length`.
+**SAY:**
+> "Hi, I'm Abhishai, and this is my capstone for the IDX Exchange AWS Cloud Engineer internship. The app is PropertyLite. It's a small Flask API that serves about 55,000 property listings. The data is real IDX data, but I stripped out the personal info first. In week zero it was a script on my laptop reading a CSV. Now it runs in two availability zones behind a load balancer, reads from a managed database, deploys through a pipeline with zero downtime, and emails me when something breaks. All of it is built with Terraform. I didn't click anything into existence. Let me show you how it fits together."
 
-### 0:45 to 2:30 Architecture
-Show `capstone/docs/architecture.png` full screen. Trace one request with the mouse:
-- "The request comes into the **ALB** in the public subnets. Port 80 is prod and points at either the **blue** or the **green** target group. Port 8080 is a test door to the other color."
-- "Tasks run on **ECS Fargate** in private subnets across **us-east-1a and 1b**, with no public IPs. The only way in is from the ALB's security group."
-- "They pull images from **ECR** through a single **NAT gateway**. That's a known single point of failure for egress, which I tested in the DR drill."
-- "The DB password is never in code or in the task definition. **Secrets Manager** holds it, and ECS injects it when the task starts."
-- "Data lives in **RDS MySQL 8.4** in isolated subnets with no internet route, with automated backups and point-in-time restore."
-- "CloudWatch collects logs and metrics, and alarms go to **SNS** and then my email."
-- "Top left is the delivery path: **GitHub Actions** assumes an AWS role over **OIDC**, so there are no stored keys."
+### 0:40 to 2:15 Architecture
+**DO:** switch to VS Code, `architecture.png` full screen. Trace a request with the mouse as I talk.
 
-### 2:30 to 3:30 Terraform tour
-In VS Code, show `capstone/` tree:
-- "Two roots. **bootstrap** is applied once: state bucket, ECR, the GitHub OIDC role, which I **imported** because I clicked it in Week 10, and a budget. **infra** is everything with an hourly cost. I destroy it after every session."
-- Open `backend.tf`: "Remote state in S3, versioned and encrypted, with S3-native locking."
-- Open `ecs.tf` at `secrets = [...]`: "This is the only place the password is referenced: a pointer, not a value."
-- Run `terraform plan` in `capstone/infra`: "No changes, so what's running matches the code exactly." (The ignore_changes on the listener and services is why a deploy doesn't show up as drift.)
-- Mention: "A full destroy takes about 7 minutes, and a rebuild from nothing to a passing smoke test took 11 minutes 50 seconds. The database restore is most of that."
+**SAY:**
+> "A request comes in at the top, from a user, to the Application Load Balancer in the public subnets. The load balancer has two listeners. Port 80 is production, and it points at either the blue or the green target group. Port 8080 is a test door that points at the other color, so I can test a new version before any real user sees it."
 
-### 3:30 to 5:30 Live deploy with blue/green (depth item 1)
-1. Start the **probe** pane: `python3 capstone/scripts/probe.py http://$ALB/health --rate 5 --duration 0`. "This hits prod five times a second and prints any failure and every version change."
-2. Main pane: `git diff` shows `VERSION = "2.1"`. Then `git commit -am "release 2.1" && git push`.
-3. Browser, Actions tab: open the run. Narrate the steps as they go green: **test**, then **build and push :sha**, then **find live and idle**. "Prod is on blue, so green gets the new build." Then **deploy to idle**, "waiting for green tasks to pass ALB health checks", then **smoke test through :8080**, "real traffic hasn't touched it yet", then **cutover** (point at the timestamp), then **prod smoke**, then **old color to 1-task standby**.
-4. Back to the probe: the line `now answering: 2.1/<sha>`. Press Ctrl-C and point at **non-200: 0**.
-5. "If the smoke test on 8080 had failed, prod would never have moved. I tested exactly that with a broken build. It's in the write-up: prod stayed on the old version the whole time. And `rollback.sh` flips back in about a second because the old color is still warm."
-6. Optional if ahead of time: `capstone/scripts/rollback.sh --yes`.
+> "The containers run on ECS Fargate in private subnets, across us-east-1a and 1b. They have no public IPs, and their security group only accepts traffic from the load balancer. They pull images from ECR through this NAT gateway. There's only one NAT, in AZ a, and that's a single point of failure I come back to in the DR drill."
 
-### 5:30 to 7:30 Backup and restore drill (depth item 2)
-1. "Now I'll lose data on purpose." Spare pane:
-   `capstone/scripts/db.sh "DELETE FROM rets_property WHERE L_ListingID='R100001'"`
-2. `curl -s -w ' %{http_code}\n' http://$ALB/properties/R100001`, which shows **404**. "That listing is gone from prod."
-3. "Recovery means restoring from a snapshot, and RDS always restores into a **new** instance. That took about 5 minutes when I measured it, so I ran it before recording." Show the RDS console with `propertylite-db-restored` **Available**, and the drill log with its timestamps (`docs/evidence/restore-drill-*.log`).
-4. Copy the row back from the restored instance (from the restore-drill script, the copy step):
-   `capstone/scripts/copy-row-back.sh R100001` (reads the row from `propertylite-db-restored`, writes it into prod, prints a checksum and the API status).
-5. `curl` the row again and get **200**. "Back. Measured end to end it was 5 minutes 47 seconds from the incident to the API serving the row again, with an RPO of zero for this row because the snapshot was taken just before."
-6. "I copied one row back instead of pointing the app at the restored database, because repointing would throw away every write made after the snapshot."
+> "The database is RDS MySQL 8.4, down here in isolated subnets with no route to the internet at all. Only the app and the bastion can reach port 3306. It has automated backups and point-in-time restore. The bastion has no SSH. I reach it through Systems Manager."
 
-### 7:30 to 8:30 Observability
-- CloudWatch dashboard `training-dashboard`: CPU for blue vs green (the deploy is visible as the color swap), ALB requests and 5xx, p95 latency, healthy hosts per color, RDS CPU and connections.
-- Alarms: `high-cpu-property-api` in its ALARM history from the load test. "It watches MAX(blue, green), so it follows whichever color is live."
-- Gmail: the ALARM email and the OK email.
+> "The database password never appears in my code, in Terraform or in the image. RDS keeps it in Secrets Manager, and ECS injects it when a task starts. Logs and metrics go to CloudWatch, and six alarms email me through SNS."
 
-### 8:30 to 9:30 Secrets and DR, with numbers
-- Secrets: show the task definition JSON in the ECS console. "`DB_PASSWORD` is a `valueFrom` ARN, not a value. The execution role can read exactly one secret." Rotation result: "RDS rotates this password every 7 days. My first test showed the app would return errors for almost 3 minutes after each rotation, because ECS only injects the secret at task start. I fixed the app to re-read the secret, including the pending version mid-rotation, and the last run had zero errors."
-- DR: "I killed every task in AZ a: back to full capacity in 77 seconds with one failed request. Then I cut AZ a off the network with a deny-all NACL: the ALB stopped sending traffic there in 23 seconds, and after evacuating to AZ b we were at full capacity in 261 seconds. The honest part: the database is single-AZ, so a real AZ a outage takes the data tier down. RPO is about 5 minutes with point-in-time restore, and the fix is Multi-AZ RDS for about $12 more a month."
+> "And up here is how code gets in. GitHub Actions assumes an AWS role over OIDC, so there are no stored access keys anywhere. That pipeline is the only way code reaches production. So let's use it."
 
-### 9:30 to 10:00 Teardown and next steps
-- `terraform destroy` in `capstone/infra` (let it run). Then `capstone/scripts/audit.sh` shows only the bootstrap survivors.
-- "What I'd do next: HTTPS with ACM and WAF on the ALB, Multi-AZ RDS, VPC endpoints instead of NAT, a read-only DB user for the app, and Fargate Spot for the standby color."
-- "Thanks for watching."
+### 2:15 to 2:45 Start the live deploy (depth item 1: blue/green)
+**DO:**
+1. Probe pane: press Enter on `probe.py`. It starts printing nothing, which means every request is a 200.
+2. Main pane:
+```bash
+git diff
+git commit -am "release 2.6" && git push
+```
+3. Browser tab 1, Actions: click the new run.
+
+**SAY:**
+> "This window on the right hits production five times a second. It only prints something if a request fails or the version changes. Right now prod is on 2.5. I'm bumping the version to 2.6 and pushing to main. That's the whole release process from my side."
+
+> "First the tests run. If one fails, nothing gets built. Then it builds the image, tags it with the commit hash and pushes it to ECR. Then it asks the load balancer which color is live. Prod is on [blue/green], so the new version goes to [the other one]. Starting those tasks and waiting for them to pass health checks takes about three and a half minutes, so while that happens, here's the Terraform."
+
+### 2:45 to 4:45 Terraform tour and secrets (while green comes up)
+**DO:** VS Code, open the `capstone/` folder tree.
+
+**SAY:**
+> "There are two Terraform roots. Bootstrap is the stuff that stays up and costs almost nothing: the state bucket, the ECR repo, the GitHub OIDC role and a five-dollar budget alert. I'd clicked that OIDC role together by hand in week 10, so instead of recreating it, I imported it into Terraform. Infra is everything that costs money by the hour, and I destroy it at the end of every session."
+
+**DO:** open `capstone/infra/backend.tf`.
+> "State lives in S3, versioned and encrypted, and it uses S3's native locking, so two applies can't run at the same time."
+
+**DO:** main pane:
+```bash
+capstone/scripts/demo.sh plan
+```
+**SHOW:** `No changes. Your infrastructure matches the configuration.`
+> "And the plan shows no changes, so what's running matches the code exactly. I've timed a full teardown at about 7 minutes, and a rebuild from nothing to a passing smoke test at 11 minutes 50."
+
+**DO:** open `capstone/infra/ecs.tf`, scroll to `secrets = [`.
+> "This is the secrets depth item. The only mention of the password in all my code is this line, and it's a pointer to the secret, not the value."
+
+**DO:** main pane:
+```bash
+capstone/scripts/demo.sh secrets
+```
+**SHOW:** the environment names (no password), the `DB_PASSWORD` valueFrom, then the policy with one action on one resource.
+> "Here's the live task definition. The normal environment variables are the host, port, database name and user. The password only shows up under secrets, as a reference. And the execution role can call exactly one action, GetSecretValue, on exactly one secret."
+
+> "RDS rotates that password every seven days, and when I tested it, it found a real bug. The old version of my app returned errors for almost three minutes after a rotation, because ECS only injects the secret when a task starts. So now the app re-reads the secret if the database rejects its password, and it also tries the pending version in the middle of a rotation. On the last test run, rotation caused zero errors."
+
+*If green still isn't healthy, fill with:* ECS console, `training-cluster`, the idle service's **Events** tab. "You can see the new tasks registering with the target group."
+
+### 4:45 to 6:00 Cutover
+**DO:** browser, back to the Actions run.
+
+**SAY** (point at each step as it goes green):
+> "Green's healthy now. This step smoke-tests it through port 8080, the test door. It checks the health endpoint reports the new commit, and it pulls a real listing from the database. No real user has touched it yet. It passed, so now it flips port 80 over to green. Here's the timestamp of the cutover. Then it smoke-tests production, and it drops the old color to one task as a warm standby."
+
+**DO:** probe pane: point at the line `now answering: 2.6/<sha>`. Press **Ctrl-C**.
+**SHOW:** the summary, `non-200    0 (0.00%)`.
+> "There's the moment prod switched to 2.6, and zero failed requests the whole way through."
+
+**DO:** browser tab 2, the red **release 2.2** run. Click the failed smoke step.
+> "And this is what happens when a release is bad. On purpose, I shipped a version with the wrong table name. The smoke test on 8080 failed, the pipeline stopped there, and port 80 never moved. My probe saw zero errors during that run too. If a problem turns up later, rollback.sh flips port 80 back to the warm standby in about 10 seconds. I tested that both ways with zero errors."
+
+### 6:00 to 7:45 Backup and restore drill (depth item 2)
+**DO:** spare pane:
+```bash
+capstone/scripts/db.sh "DELETE FROM rets_property WHERE L_ListingID='R100001'"
+capstone/scripts/demo.sh status R100001
+```
+**SHOW:** `HTTP 404`.
+
+**SAY:**
+> "Now I'm going to lose some data on purpose. I just deleted listing R100001 from the production database, and the API returns 404. It's gone."
+
+**DO:** browser tab 5, RDS Databases list. Point at `propertylite-db-restored`, status **Available**.
+> "To recover, I restore from a backup. RDS always restores into a brand-new instance. It never overwrites the existing one. That takes five to thirteen minutes, so I ran it before I started recording. Here it is, restored from a snapshot I took before the delete."
+
+**DO:** VS Code, open the newest `capstone/docs/evidence/restore-drill-snapshot-*.log`.
+> "This is the drill log with a timestamp on every step. When I measured it, it was 5 minutes 47 seconds from the delete to the API serving the row again. Point-in-time restore took 13 minutes 12."
+
+**DO:** spare pane:
+```bash
+capstone/scripts/copy-row-back.sh R100001
+```
+**SHOW:** `rows in dump: 1`, a checksum, `API: 200`.
+> "Now I copy just that one row from the restored copy back into prod. The checksum proves it's the same row, and the API's back to 200. I didn't point the app at the restored database instead, because that would throw away every write made after the snapshot. Copying one row back is the surgical fix."
+
+**DO (off-camera between sentences, or after recording):** nothing. Claude deletes `propertylite-db-restored` after the recording.
+
+### 7:45 to 8:45 Observability
+**DO:** browser tab 3, the dashboard.
+
+**SAY:**
+> "This is the CloudWatch dashboard, all of it defined in Terraform. CPU and memory for blue and green, so you can actually see the deploy as one color taking over from the other. Request count and 5xx errors from the load balancer, p95 latency, healthy hosts per color, and the database's CPU, connections and free storage."
+
+**DO:** tab 4, alarm history.
+> "The CPU alarm watches the max of blue and green, so it always follows whichever one is live. Before recording, I loaded prod hard enough to push CPU past 70 percent. The alarm went into ALARM, and auto scaling added tasks."
+
+**DO:** tab 6, Gmail. Open the ALARM email, then the OK email.
+> "And here are the emails: ALARM, and then OK once the load stopped."
+
+### 8:45 to 9:30 DR results
+**DO:** VS Code, open `capstone/docs/dr-runbook.md`, top table.
+
+**SAY:**
+> "For disaster recovery, I simulated losing availability zone a while my probe kept running. First I killed every task in AZ a. ECS replaced them, and we were back to full capacity in 77 seconds with one failed request. Then I cut AZ a off the network completely with a deny-all network ACL. The load balancer stopped sending it traffic after 23 seconds, and we were back to full capacity in AZ b after 261 seconds."
+
+> "The honest part is the database. It's single-AZ, so losing AZ a for real takes the data tier down. Recovery is a point-in-time restore, about 13 minutes, and I could lose up to 5 minutes of writes. The fix is Multi-AZ RDS, about 12 dollars more a month, and that's the first thing I'd add."
+
+### 9:30 to 10:00 Teardown and what's next
+**DO:** main pane:
+```bash
+cd capstone/infra && terraform destroy
+```
+Type `yes`. Let it start, then stop recording.
+
+**SAY:**
+> "Everything that costs money gets destroyed at the end of every session. Only the state bucket, ECR and the GitHub role stay. Next, I'd add HTTPS with ACM and a WAF on the load balancer, Multi-AZ RDS, VPC endpoints so I don't need the NAT, a read-only database user for the app, and Fargate Spot for the standby color. Thanks for watching."
 
 ---
 
 ## If something breaks on camera
-- **Pipeline stuck on wait services-stable:** open ECS, then the service's Events tab, and narrate it. That's real operations. Fall back to the last green run's summary.
-- **Smoke test fails:** that is the demo. Prod didn't move. Show the probe still at 0 errors.
-- **SNS email not there:** show `aws cloudwatch describe-alarm-history --alarm-name high-cpu-property-api` instead.
-- **Restore instance not ready:** use the pre-recorded log and the RDS console events.
+- **The pipeline is slow at "Deploy new image to the idle color":** open the ECS console, then the idle service's **Events** tab, and narrate what it's doing. That's real operations work. Keep talking about the Terraform.
+- **The smoke test fails:** that's the safety net working. Port 80 didn't move. Show the probe still at 0 errors and say so.
+- **No alarm email:** the subscription wasn't confirmed. Show the alarm's History tab instead.
+- **`copy-row-back.sh` fails:** the restored instance isn't Available yet. Show the restore log from pre-flight and the RDS console instead.
+- **I stumble on a line:** pause, then say the sentence again. I'll trim it in Clipchamp.
+
+## After recording
+1. Tell Claude it's done. Claude deletes `propertylite-db-restored` and the drill snapshot, finishes `terraform destroy`, and runs `capstone/scripts/audit.sh`.
+2. Upload the video as unlisted and add the link to both READMEs.
