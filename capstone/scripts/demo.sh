@@ -7,10 +7,10 @@
 #   demo.sh city Fresno      # how many listings come back for a city
 #   demo.sh status R100001   # just the HTTP code
 #   demo.sh secrets          # task definition env vs secrets + the execution role policy, account masked
-#   demo.sh plan             # terraform plan in infra/, last lines only
+#   demo.sh plan             # terraform plan in infra/ with the video build flags, result line only
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
-mask() { sed -E 's/[0-9]{12}/<acct>/g; s/\.c[a-z0-9]{11}\.us-east-1/.<id>.us-east-1/g; s/(rds!db-)[0-9a-f-]+/\1<id>/g'; }
+mask() { sed -E 's/[0-9]{12}/<acct>/g; s/\.c[a-z0-9]{11}\.us-east-1/.<id>.us-east-1/g; s/(rds!db-)[A-Za-z0-9-]+/\1<id>/g'; }
 cmd=${1:-}; arg=${2:-}
 
 case "$cmd" in
@@ -45,6 +45,6 @@ if "L_ListingID" in d: print("fields returned:", ", ".join(d))' ;;
     echo; echo "== execution role propertylite-ecs-execution, inline policy read-db-secret =="
     aws iam get-role-policy --role-name propertylite-ecs-execution --policy-name read-db-secret --query PolicyDocument | mask ;;
   plan)
-    cd "$HERE/../infra" && terraform plan -input=false -no-color 2>&1 | mask | tail -3 ;;
+    cd "$HERE/../infra" && terraform plan -input=false -no-color -var db_snapshot_identifier=propertylite-seed -var enable_bastion=${BASTION:-true} 2>&1 | mask | grep -E "^(No changes|Your infrastructure|Plan:|Error)" ;;
   *) sed -n '2,10p' "$0"; exit 1 ;;
 esac
