@@ -54,9 +54,20 @@ The handbook asks for the top 3: **NAT gateway, Fargate, and public IPv4** (or T
 
 **Trusted Advisor:** free-plan accounts only get the core checks, and "Low Utilization Amazon EC2 Instances" needs Business support. With nothing running there is nothing to flag. Screenshot of the page to take: `cost-explorer.png` (Cost Explorer, group by Service, last 7 days).
 
-## Screenshots to add (console, I take these)
-- `dashboard.png`: CloudWatch → Dashboards → `training-dashboard` (the capstone one now)
-- `alarm-in-alarm.png`: the alarm in ALARM state, or its History tab
-- `alarm-email.png`: the SNS email
-- `cost-explorer.png`: Cost Explorer grouped by service
-- `billing-screenshot.png`: weekly habit
+## Screenshots
+
+These are real CloudWatch and Cost Explorer data, rendered with `cloudwatch get-metric-widget-image` and the Cost Explorer API instead of the console, so no account details show up in them.
+
+**Dashboard** (`training-dashboard`, during the capstone's restore drill and load test):
+
+![dashboard](dashboard.png)
+
+**CPU alarm going to ALARM and back to OK** (2026-12-17, 04:18:53 to 04:22:53 UTC). CloudWatch stamps each point at the start of its minute, and the alarm needs 2 full minutes above 70%, so the ALARM line lands a little after the spike starts:
+
+![alarm](alarm-in-alarm.png)
+
+**Cost by service, last 7 days** (gross usage, before free-plan credits). The 12-17 bar is the capstone stack left up for the recording:
+
+![cost](cost-explorer.png)
+
+Still mine to add from the console: `alarm-email.png` (the SNS email) and `billing-screenshot.png` (weekly habit).

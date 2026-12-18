@@ -2,7 +2,7 @@
 
 PropertyLite is the small Flask listings API from Week 0. In this capstone I consolidated everything from Weeks 1 to 11 into one Terraform-defined production environment on AWS, then went one level deeper on operations: **all four depth items** (blue/green, secrets, backup/restore, DR), each done for real and measured.
 
-**Video walkthrough (10 min):** _link goes here after recording_ (script: [docs/video-script.md](docs/video-script.md))
+**Video walkthrough:** _link goes here after recording_ (script: [docs/video-script.md](docs/video-script.md))
 
 ![architecture](docs/architecture.png)
 
@@ -34,6 +34,22 @@ PropertyLite is the small Flask listings API from Week 0. In this capstone I con
 | CPU alarm under load | ALARM 05:10:37, auto scaling 2 → 4 tasks, OK 05:13:37 | [observability](docs/observability.md) |
 | `terraform destroy` | **6m58s** (75 resources) | below |
 | `terraform apply` from scratch (data from seed snapshot) | **11m06s** (70 resources), prod smoke PASS at **11m50s**; `terraform plan` afterwards: no changes | below |
+
+## Screenshots
+
+Real data from the stack, rendered with `cloudwatch get-metric-widget-image` and the Cost Explorer API so no account details show.
+
+**CloudWatch dashboard** during the restore drill and a 7-minute load test (2026-12-17). You can see the CPU spike on blue, auto scaling take blue from 2 to 4 tasks, and green sitting at 1 task as the warm standby:
+
+![dashboard](docs/dashboard.png)
+
+**The `high-cpu-property-api` alarm** firing and clearing. ALARM at 04:18:53 UTC, OK at 04:22:53 UTC, with an email to me for each:
+
+![alarm](docs/alarm.png)
+
+**Cost by service, last 7 days** (gross, before free-plan credits; details in [docs/cost.md](docs/cost.md)):
+
+![cost](docs/cost.png)
 
 ## What's in here
 
@@ -119,7 +135,7 @@ Things that do **not** carry over: the SNS email subscription (confirm it again)
 
 ## Costs
 
-About **$0.15/hour** while `infra/` is up (NAT 30%, Fargate 25%, ALB 20%, RDS 13%, public IPv4 10%), so ~$3.60/day if left running. About **$0.10/month** when torn down (ECR images, seed snapshot, state bucket). The whole capstone build, all drills and the rebuild test came to roughly $0.50 of free-plan credits. Details and one optimization per driver: [docs/cost.md](docs/cost.md).
+About **$0.15/hour** while `infra/` is up (NAT 30%, Fargate 25%, ALB 20%, RDS 13%, public IPv4 10%), so ~$3.60/day if left running. About **$0.10/month** when torn down (ECR images, seed snapshot, state bucket). The whole capstone build, all drills and the rebuild test came to roughly $0.50 of free-plan credits. Leaving the stack up for about a day around the video added about $3 more, which is exactly the "tear down every session" lesson. Details and one optimization per driver: [docs/cost.md](docs/cost.md).
 
 ## Decisions
 

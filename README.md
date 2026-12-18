@@ -2,7 +2,7 @@
 
 My IDX Exchange AWS Cloud Engineer internship portfolio: 12 weeks of taking one small app, **PropertyLite** (a Flask API over 55,212 sanitized real-estate listings), from a script on my laptop to a production deployment I can tear down and rebuild from code, deploy with zero downtime, and recover when it breaks.
 
-**Capstone video (10 min):** _link goes here after recording_
+**Capstone video:** _link goes here after recording_
 
 ![capstone architecture](capstone/docs/architecture.png)
 
